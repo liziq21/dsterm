@@ -2224,7 +2224,7 @@ mod tests {
             "POST",
             "/zim/v1/archives",
             Some(serde_json::json!({"path": payload.to_string_lossy()})),
-            TOKEN,
+            "test-token",
         )
         .await;
         assert_eq!(status, StatusCode::OK);
