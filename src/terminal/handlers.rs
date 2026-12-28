@@ -1708,8 +1708,12 @@ mod tests {
     async fn test_execute_silent_command_with_env() {
         let mut env = std::collections::HashMap::new();
         env.insert("TEST_VAR".to_string(), "test_value".to_string());
+        #[cfg(windows)]
+        let command = "Write-Output $env:TEST_VAR";
+        #[cfg(not(windows))]
+        let command = "echo $TEST_VAR";
         let result = execute_silent_command(
-            "echo $TEST_VAR".to_string(),
+            command.to_string(),
             std::env::current_dir().unwrap(),
             Some(env),
             5000,
@@ -1724,8 +1728,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_execute_silent_command_timeout() {
+        #[cfg(windows)]
+        let command = "Start-Sleep -Seconds 10";
+        #[cfg(not(windows))]
+        let command = "sleep 10";
         let result = execute_silent_command(
-            "sleep 10".to_string(),
+            command.to_string(),
             std::env::current_dir().unwrap(),
             None,
             100,
@@ -1741,8 +1749,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_execute_silent_command_stderr() {
+        #[cfg(windows)]
+        let command = "Write-Output error 1>&2";
+        #[cfg(not(windows))]
+        let command = "echo error >&2";
         let result = execute_silent_command(
-            "echo error >&2".to_string(),
+            command.to_string(),
             std::env::current_dir().unwrap(),
             None,
             5000,
