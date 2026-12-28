@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 use tokio::fs::{self, File};
 use tokio::io::AsyncWriteExt;
-const GITHUB_API_URL: &str = "https://api.github.com/repos/darkian-studio/dsterm/releases/latest";
+const GITHUB_API_URL: &str = "https://api.github.com/repos/liziq21/dsterm/releases/latest";
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const CACHE_FILE: &str = ".dsterm_update_cache";
 /// The release signing key, embedded at compile time. The matching secret
