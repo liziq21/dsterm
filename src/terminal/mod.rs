@@ -171,17 +171,27 @@ pub async fn require_loopback_token(
         return next.run(request).await;
     }
     if request.method() != axum::http::Method::OPTIONS {
-        let presented = request.headers().get(AUTH_HEADER).and_then(|v| v.to_str().ok());
+        let presented = request
+            .headers()
+            .get(AUTH_HEADER)
+            .and_then(|v| v.to_str().ok());
         let header_authenticated = token_accepted(true, presented, loopback_token());
         let uri = request.uri();
         let is_ws_upgrade = request.method() == axum::http::Method::GET
             && uri.path().starts_with("/lsp/")
-            && request.headers().get(axum::http::header::UPGRADE)
+            && request
+                .headers()
+                .get(axum::http::header::UPGRADE)
                 .and_then(|v| v.to_str().ok())
                 .is_some_and(|v| v.eq_ignore_ascii_case("websocket"))
-            && request.headers().get(axum::http::header::CONNECTION)
+            && request
+                .headers()
+                .get(axum::http::header::CONNECTION)
                 .and_then(|v| v.to_str().ok())
-                .is_some_and(|v| v.split(',').any(|p| p.trim().eq_ignore_ascii_case("upgrade")));
+                .is_some_and(|v| {
+                    v.split(',')
+                        .any(|p| p.trim().eq_ignore_ascii_case("upgrade"))
+                });
         let ticket_authenticated = if !header_authenticated && is_ws_upgrade {
             let raw_id = uri.path().strip_prefix("/lsp/").unwrap_or_default();
             let id = urlencoding::decode(raw_id).ok();
@@ -191,11 +201,14 @@ pub async fn require_loopback_token(
                     .map(|(_, value)| value.into_owned())
             });
             match (id, ticket) {
-                (Some(id), Some(ticket)) if !id.is_empty() && !ticket.is_empty() =>
-                    crate::lsp_ticket::consume(&id, &ticket),
+                (Some(id), Some(ticket)) if !id.is_empty() && !ticket.is_empty() => {
+                    crate::lsp_ticket::consume(&id, &ticket)
+                }
                 _ => false,
             }
-        } else { false };
+        } else {
+            false
+        };
         if !header_authenticated && !ticket_authenticated {
             return (
                 axum::http::StatusCode::UNAUTHORIZED,
@@ -521,14 +534,12 @@ pub async fn start_server(
         .layer(cors)
         .layer(
             // Never log request headers (long-lived token) or query strings (tickets).
-            TraceLayer::new_for_http().make_span_with(
-                |request: &axum::http::Request<_>| {
-                    tracing::info_span!("http-request",
-                        method = %request.method(),
-                        path = %request.uri().path(),
-                    )
-                },
-            ),
+            TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<_>| {
+                tracing::info_span!("http-request",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                )
+            }),
         );
 
     let addr: std::net::SocketAddr = (host, port).into();
