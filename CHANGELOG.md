@@ -1,3 +1,9 @@
+## 1.13.2 (Fork maintenance)
+
+- Add short-lived, single-use, session-bound LSP WebSocket tickets for browser-based IDE clients that cannot set custom upgrade headers.
+- Stop recording HTTP request headers and query strings in trace spans to avoid logging long-lived tokens or WebSocket tickets.
+- Point installers, source-install fallback, documentation, and self-update checks at liziq21/dsterm.
+
 # Changelog
 
 All notable changes to this project will be documented in this file.

@@ -1,12 +1,13 @@
 #Requires -Version 5
 # dsterm installer for Windows (PowerShell).
-#   irm https://raw.githubusercontent.com/darkian-studio/dsterm/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/liziq21/dsterm/main/install.ps1 | iex
 # Downloads the prebuilt Windows binary from the latest release, falling back to
 # `cargo install` when no prebuilt asset matches this architecture.
 
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'darkian-studio/dsterm'
+$Repo = 'liziq21/dsterm'
+$Ref = if ($env:DSTERM_REF) { $env:DSTERM_REF } else { 'main' }
 $InstallDir = Join-Path $env:USERPROFILE '.dsterm\bin'
 
 function Get-AssetName {
@@ -69,7 +70,7 @@ function Install-Prebuilt {
 function Install-Cargo {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { return $false }
     Write-Host "No prebuilt binary for this architecture; building from source with cargo..."
-    cargo install --git "https://github.com/$Repo" dsterm
+    cargo install --git "https://github.com/$Repo" --branch "$Ref" dsterm
     Write-Host "Make sure '$([IO.Path]::Combine($env:USERPROFILE, '.cargo', 'bin'))' is on your PATH."
     return $true
 }

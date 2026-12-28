@@ -8,6 +8,7 @@ mod extension_host_bridge;
 mod fs;
 mod lsp;
 mod lsp_bridge;
+mod lsp_ticket;
 mod mcp_bridge;
 mod ports;
 mod process_bridge;

@@ -321,12 +321,13 @@ async fn start_handler(
     }
     let ws_path = format!("/{}/{}", config.prefix, urlencoding::encode(&req.id));
 
-    (
-        StatusCode::OK,
-        Json(serde_json::json!({
-            "id": req.id, "ws_path": ws_path
-        })),
-    )
+    let mut response = serde_json::json!({ "id": req.id.clone(), "ws_path": ws_path });
+    // Browser WebSocket clients cannot attach custom auth headers. Issue a
+    // scoped one-use ticket for authenticated LSP sessions only.
+    if config.prefix == "lsp" && crate::terminal::auth_required() {
+        response["ws_ticket"] = serde_json::Value::String(crate::lsp_ticket::issue(&req.id));
+    }
+    (StatusCode::OK, Json(response))
 }
 async fn kill_handler(
     State(registry): State<ProcessRegistry>,
