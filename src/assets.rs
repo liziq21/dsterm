@@ -277,10 +277,8 @@ mod tests {
             .find(|asset| asset["kind"] == "model")
             .unwrap();
         assert_eq!(model["id"], "Org.Model/file.gguf");
-        assert!(model["path"]
-            .as_str()
-            .unwrap()
-            .ends_with("models/Org.Model/file.gguf"));
+        let model_path = model["path"].as_str().unwrap().replace('\\', "/");
+        assert!(model_path.ends_with("models/Org.Model/file.gguf"));
         assert_eq!(model["size_bytes"], 10);
         let pack = assets.iter().find(|asset| asset["kind"] == "pack").unwrap();
         assert_eq!(pack["id"], "rust-book");
