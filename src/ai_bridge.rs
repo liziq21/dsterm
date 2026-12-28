@@ -1967,6 +1967,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_ai_inspect_errors_on_non_gguf() {
+        let path = std::env::temp_dir().join(format!(
+            "dsterm-ai-inspect-{}-not-gguf.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"not a GGUF model").unwrap();
+
         let app = ai_routes().with_state(test_state());
         let response = app
             .oneshot(
@@ -1975,13 +1981,14 @@ mod tests {
                     .uri("/ai/inspect")
                     .header("content-type", "application/json")
                     .body(axum::body::Body::from(
-                        serde_json::to_vec(&json!({"path": "/dev/null"})).unwrap(),
+                        serde_json::to_vec(&json!({"path": path.to_string_lossy()})).unwrap(),
                     ))
                     .unwrap(),
             )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let _ = std::fs::remove_file(path);
     }
 
     #[tokio::test]
