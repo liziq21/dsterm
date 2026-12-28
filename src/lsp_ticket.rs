@@ -22,10 +22,13 @@ pub fn issue(session_id: &str) -> String {
     let now = Instant::now();
     let mut tickets = store().lock().expect("LSP ticket store poisoned");
     tickets.retain(|_, record| record.expires_at > now);
-    tickets.insert(ticket.clone(), TicketRecord {
-        session_id: session_id.to_owned(),
-        expires_at: now + TICKET_TTL,
-    });
+    tickets.insert(
+        ticket.clone(),
+        TicketRecord {
+            session_id: session_id.to_owned(),
+            expires_at: now + TICKET_TTL,
+        },
+    );
     ticket
 }
 
@@ -33,12 +36,16 @@ pub fn issue(session_id: &str) -> String {
 pub fn consume(session_id: &str, ticket: &str) -> bool {
     let now = Instant::now();
     let mut tickets = store().lock().expect("LSP ticket store poisoned");
-    let Some(record) = tickets.get(ticket) else { return false; };
+    let Some(record) = tickets.get(ticket) else {
+        return false;
+    };
     if record.expires_at <= now {
         tickets.remove(ticket);
         return false;
     }
-    if record.session_id != session_id { return false; }
+    if record.session_id != session_id {
+        return false;
+    }
     tickets.remove(ticket);
     true
 }
