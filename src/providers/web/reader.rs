@@ -78,11 +78,7 @@ fn is_list_page(lower: &str) -> bool {
 
     let dl_count = lower.matches("<dl").count();
     let dt_count = lower.matches("<dt").count();
-    if dl_count >= 1 && dt_count >= 5 {
-        return true;
-    }
-
-    false
+    dl_count >= 1 && dt_count >= 5
 }
 
 fn is_article_page(lower: &str) -> bool {
@@ -108,11 +104,7 @@ fn is_article_page(lower: &str) -> bool {
         || lower.contains("byline")
         || lower.contains("posted on")
         || lower.contains("published");
-    if has_byline && paragraph_count >= 3 && heading_count >= 1 {
-        return true;
-    }
-
-    false
+    has_byline && paragraph_count >= 3 && heading_count >= 1
 }
 
 pub fn extract_article(html: &str) -> String {
