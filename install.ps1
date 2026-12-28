@@ -7,6 +7,7 @@
 $ErrorActionPreference = 'Stop'
 
 $Repo = 'liziq21/dsterm'
+$Ref = if ($env:DSTERM_REF) { $env:DSTERM_REF } else { 'main' }
 $InstallDir = Join-Path $env:USERPROFILE '.dsterm\bin'
 
 function Get-AssetName {
@@ -69,7 +70,7 @@ function Install-Prebuilt {
 function Install-Cargo {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { return $false }
     Write-Host "No prebuilt binary for this architecture; building from source with cargo..."
-    cargo install --git "https://github.com/$Repo" dsterm
+    cargo install --git "https://github.com/$Repo" --branch "$Ref" dsterm
     Write-Host "Make sure '$([IO.Path]::Combine($env:USERPROFILE, '.cargo', 'bin'))' is on your PATH."
     return $true
 }
