@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REPO="liziq21/dsterm"
+REF="${DSTERM_REF:-main}"
 BASE_URL="https://github.com/$REPO/releases/latest/download"
 
 # Detect the correct prebuilt binary name for this platform and architecture.
@@ -128,7 +129,7 @@ install_prebuilt() {
 install_cargo() {
     command -v cargo >/dev/null 2>&1 || return 1
     echo "No prebuilt binary for this platform; building from source with cargo..."
-    cargo install --git "https://github.com/$REPO" dsterm
+    cargo install --git "https://github.com/$REPO" --branch "$REF" dsterm
 }
 
 main() {
