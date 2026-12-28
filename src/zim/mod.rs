@@ -1553,8 +1553,8 @@ mod tests {
     async fn open_validates_policy() {
         let router = test_router();
         // Missing file: use an absolute path native to the current platform.
-        let missing = std::env::temp_dir()
-            .join(format!("dsterm-missing-{}-nope.zim", std::process::id()));
+        let missing =
+            std::env::temp_dir().join(format!("dsterm-missing-{}-nope.zim", std::process::id()));
         let _ = std::fs::remove_file(&missing);
         let (status, _, _) = call(
             router.clone(),
