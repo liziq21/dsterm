@@ -1,12 +1,12 @@
 #Requires -Version 5
 # dsterm installer for Windows (PowerShell).
-#   irm https://raw.githubusercontent.com/darkian-studio/dsterm/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/liziq21/dsterm/main/install.ps1 | iex
 # Downloads the prebuilt Windows binary from the latest release, falling back to
 # `cargo install` when no prebuilt asset matches this architecture.
 
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'darkian-studio/dsterm'
+$Repo = 'liziq21/dsterm'
 $InstallDir = Join-Path $env:USERPROFILE '.dsterm\bin'
 
 function Get-AssetName {
