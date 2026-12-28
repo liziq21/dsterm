@@ -484,3 +484,30 @@ dsterm lsp -s v1 -p 9090 rust-analyzer
 # Check status
 curl http://localhost:9090/status
 ```
+
+
+## Authenticated LSP WebSocket tickets (Acode / browser clients)
+
+When the daemon is started with `--token`, `POST /lsp/start` must include the
+usual `X-Dsterm-Loopback` header. Its response additionally includes
+`ws_ticket`:
+
+```json
+{
+  "id": "dart-analysis",
+  "ws_path": "/lsp/dart-analysis",
+  "ws_ticket": "<short-lived-random-ticket>"
+}
+```
+
+Connect using the returned path and ticket:
+
+```javascript
+const ws = new WebSocket(`ws://127.0.0.1:8767${ws_path}?ticket=${encodeURIComponent(ws_ticket)}`);
+```
+
+Tickets are bound to the returned LSP session, expire after 30 seconds, and
+are consumed atomically by one matching WebSocket upgrade. They cannot be
+reused or applied to another session. The long-lived daemon token is never
+accepted in a URL. The ticket field is returned only when token authentication
+is enabled; unauthenticated loopback deployments retain the existing response.
