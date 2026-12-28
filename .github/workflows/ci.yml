@@ -1,5 +1,10 @@
 name: CI
 
+# Keep only the newest CI run for each branch or pull request ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
