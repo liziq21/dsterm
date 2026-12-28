@@ -705,6 +705,7 @@ async fn open_archive(
     let mut effective_roots = state.inner.roots.clone();
     // Canonicalize the managed directory too: on Windows the canonical file
     // path may use an extended-length prefix, unlike the configured path.
+    effective_roots.push(state.inner.fetch.collections_dir().to_path_buf());
     if let Ok(collections_root) = std::fs::canonicalize(state.inner.fetch.collections_dir()) {
         effective_roots.push(collections_root);
     }
