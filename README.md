@@ -42,7 +42,9 @@ irm https://raw.githubusercontent.com/liziq21/dsterm/main/install.ps1 | iex
 ```
 
 Both installers detect your platform automatically and download the matching
-prebuilt binary from the latest release:
+prebuilt binary from the latest release. If no release asset exists, they build
+from the selected Git branch with Cargo. Set `DSTERM_REF` to install a branch
+before it is merged (for example, `DSTERM_REF=feat/acode-lsp-websocket-ticket`):
 
 - **Termux (Android)** — native Android binary (arm64, armv7, x86_64)
 - **Linux** — static musl binary (x86_64, aarch64, armv7) that runs on any
