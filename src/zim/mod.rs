@@ -536,9 +536,7 @@ impl ZimState {
 /// `/data/zim2` vs root `/data/zim` do not match). The authoritative
 /// containment check runs later on the canonical path.
 fn is_under_or_equal(raw: &str, root: &Path) -> bool {
-    let root = root.to_string_lossy();
-    let root = root.trim_end_matches('/');
-    raw == root || raw.starts_with(&format!("{root}/"))
+    Path::new(raw).starts_with(root)
 }
 
 fn resolve_archive_file(roots: &[PathBuf], raw: &str) -> Result<PathBuf, ZimError> {
@@ -1550,12 +1548,15 @@ mod tests {
     #[tokio::test]
     async fn open_validates_policy() {
         let router = test_router();
-        // Missing file.
+        // Missing file: use an absolute path native to the current platform.
+        let missing = std::env::temp_dir()
+            .join(format!("dsterm-missing-{}-nope.zim", std::process::id()));
+        let _ = std::fs::remove_file(&missing);
         let (status, _, _) = call(
             router.clone(),
             "POST",
             "/zim/v1/archives",
-            Some(serde_json::json!({"path": "/fixtures-root/nope.zim"})),
+            Some(serde_json::json!({"path": missing.to_string_lossy()})),
             TOKEN,
         )
         .await;
