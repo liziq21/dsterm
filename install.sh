@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-REPO="darkian-studio/dsterm"
+REPO="liziq21/dsterm"
 BASE_URL="https://github.com/$REPO/releases/latest/download"
 
 # Detect the correct prebuilt binary name for this platform and architecture.
