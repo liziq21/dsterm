@@ -1750,7 +1750,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_silent_command_stderr() {
         #[cfg(windows)]
-        let command = "Write-Error error; exit 0";
+        let command = "[Console]::Error.WriteLine('error'); exit 0";
         #[cfg(not(windows))]
         let command = "echo error >&2";
         let result = execute_silent_command(
