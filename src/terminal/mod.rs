@@ -20,7 +20,7 @@ use dashmap::DashMap;
 use std::sync::OnceLock;
 use std::{io::ErrorKind, net::Ipv4Addr, sync::Arc};
 use tower_http::cors::{Any, CorsLayer};
-use tower_http::trace::{DefaultMakeSpan, TraceLayer};
+use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
