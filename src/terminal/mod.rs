@@ -846,10 +846,12 @@ mod status_contract_tests {
             MIN_CLIENT_PROTOCOL.to_string(),
             contract["min_client_protocol"]
         );
-        assert!(
-            MIN_CLIENT_PROTOCOL <= PROTOCOL_VERSION,
-            "a server cannot require a client protocol newer than the one it speaks"
-        );
+        const {
+            assert!(
+                MIN_CLIENT_PROTOCOL <= PROTOCOL_VERSION,
+                "a server cannot require a client protocol newer than the one it speaks"
+            );
+        }
     }
 
     #[test]
