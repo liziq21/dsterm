@@ -1,6 +1,8 @@
-# DSTerm
+# DSTerm — independently maintained fork
 
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/darkian-studio/dsterm/total)
+This repository is an independently maintained fork for local development tooling, including Acode + Termux integration. Releases and updates are sourced from `liziq21/dsterm`; no changes are pushed to the upstream repository.
+
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/liziq21/dsterm/total)
 
 `dsterm` is a Rust-based backend server that exposes a pseudo-terminal (PTY),
 protocol bridges, and command execution over HTTP and WebSocket.
@@ -8,6 +10,8 @@ It runs anywhere you have a terminal — **Termux on Android**, any **Linux** di
 or any environment with a shell.
 
 ## Features
+
+- **Acode-compatible authenticated LSP WebSocket** — short-lived, single-use, session-scoped tickets allow browser WebSocket clients to connect without exposing the long-lived daemon token.
 
 - **Interactive PTY** — full terminal sessions streamed over WebSocket
 - **Shell integration** — OSC 633 exit-code tracking for bash, zsh, and fish
@@ -28,13 +32,13 @@ or any environment with a shell.
 **Termux (Android), Linux, macOS** (bash):
 
 ```bash
-curl -L https://raw.githubusercontent.com/darkian-studio/dsterm/main/install.sh | bash
+curl -L https://raw.githubusercontent.com/liziq21/dsterm/main/install.sh | bash
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/darkian-studio/dsterm/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/liziq21/dsterm/main/install.ps1 | iex
 ```
 
 Both installers detect your platform automatically and download the matching
@@ -50,7 +54,7 @@ When no prebuilt binary matches your platform/architecture, the installers fall
 back to building from source with `cargo` (requires a [Rust toolchain](https://rustup.rs)):
 
 ```sh
-cargo install --git https://github.com/darkian-studio/dsterm dsterm
+cargo install --git https://github.com/liziq21/dsterm dsterm
 ```
 
 ## Update
@@ -149,7 +153,7 @@ dsterm_terminal_sessions_active 3
 ## Building from Source
 
 ```bash
-git clone https://github.com/darkian-studio/dsterm.git
+git clone https://github.com/liziq21/dsterm.git
 cd dsterm
 cargo build --release
 # Binary: target/release/dsterm
@@ -177,7 +181,7 @@ Notes:
 
 - Release binaries ship with `llama` baked in. The `install.sh`/`install.ps1`
   source-build fallback installs **without** the feature by default — run
-  `cargo install --git https://github.com/darkian-studio/dsterm --features llama` explicitly
+  `cargo install --git https://github.com/liziq21/dsterm --features llama` explicitly
   if you need local inference there.
 - Without the feature, every inference endpoint returns an explicit
   `INTERNAL_SERVER_ERROR` ("Inference backend not compiled...") instead of a
