@@ -397,11 +397,7 @@ fn is_content_ok(status: u16, html: &str) -> bool {
     let script_count = lower.matches("<script").count();
     let noscript = lower.contains("<noscript");
     let body_content = lower.matches("<p").count() + lower.matches("<div").count();
-    if script_count > 5 && noscript && body_content < 3 {
-        return false;
-    }
-
-    true
+    !(script_count > 5 && noscript && body_content < 3)
 }
 
 pub fn html_to_markdown(html: &str) -> String {
