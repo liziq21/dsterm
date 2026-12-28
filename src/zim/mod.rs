@@ -703,7 +703,11 @@ async fn open_archive(
     // Arbitrary paths still need configured roots (D28): without them
     // the answer is unsupported_operation, not a misleading 404.
     let mut effective_roots = state.inner.roots.clone();
-    effective_roots.push(state.inner.fetch.collections_dir().to_path_buf());
+    // Canonicalize the managed directory too: on Windows the canonical file
+    // path may use an extended-length prefix, unlike the configured path.
+    if let Ok(collections_root) = std::fs::canonicalize(state.inner.fetch.collections_dir()) {
+        effective_roots.push(collections_root);
+    }
     if effective_roots
         .iter()
         .all(|root| !is_under_or_equal(&body.path, root))
