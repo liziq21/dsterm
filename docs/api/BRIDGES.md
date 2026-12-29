@@ -92,6 +92,17 @@ Error bodies preserve the string-valued `error` field and include a stable
 | 500 | `process_spawn_failed` | Process could not be started |
 | 500 | `lsp_stdout_unavailable` | Spawned process has no available stdout |
 
+The reconnect and kill handlers use these additional codes:
+
+| Status | Code | Condition |
+| -------- | ----------- | ----------- |
+| 400 | `missing_kill_target` | Kill request has neither an ID nor `all: true` |
+| 404 | `session_not_found` | Reconnect target does not exist |
+| 409 | `session_already_connected` | Session already has an active connection |
+
+The `id` field is included when a request-specific session ID is available.
+The `error` field remains a string for compatibility.
+
 #### Kill LSP Session(s)
 
 ```text
