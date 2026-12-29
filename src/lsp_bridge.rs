@@ -6,13 +6,13 @@
 //! WebSocket connection.
 use crate::process_bridge::{self, ProcessSession, SpawnConfig};
 use crate::proto_frame::encode_frame;
-use bytes::{Buf, BytesMut};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use bytes::{Buf, BytesMut};
 use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -84,7 +84,7 @@ impl LspFrameDecoder {
                     if name.trim().eq_ignore_ascii_case("content-length") {
                         if content_length.is_some() {
                             return Err(
-                                "LSP frame contains duplicate Content-Length headers".to_string(),
+                                "LSP frame contains duplicate Content-Length headers".to_string()
                             );
                         }
                         let parsed = value
@@ -100,8 +100,8 @@ impl LspFrameDecoder {
                     }
                 }
             }
-            let length = content_length
-                .ok_or_else(|| "LSP frame is missing Content-Length".to_string())?;
+            let length =
+                content_length.ok_or_else(|| "LSP frame is missing Content-Length".to_string())?;
             self.buffer.advance(header_end + 4);
             self.expected_length = Some(length);
         }
@@ -156,7 +156,9 @@ struct KillRequest {
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 fn session_response(id: &str) -> serde_json::Value {
@@ -175,7 +177,10 @@ async fn start_handler(
     Json(req): Json<StartRequest>,
 ) -> impl IntoResponse {
     if !valid_id(&req.id) {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "invalid session id"})),
+        );
     }
     if registry.read().await.contains_key(&req.id) {
         return (
@@ -191,7 +196,9 @@ async fn start_handler(
         env: req.env,
         stderr_target: "lsp_stderr",
         isolate_env: false,
-    }).await {
+    })
+    .await
+    {
         Ok(process) => process,
         Err((code, message)) => {
             return (
@@ -254,7 +261,13 @@ async fn start_handler(
         output_queue_byte_limit = MAX_LSP_QUEUE_BYTES,
         "LSP process session started"
     );
-    spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone(), registry.clone());
+    spawn_stdout_reader(
+        stdout,
+        sender,
+        session.clone(),
+        req.id.clone(),
+        registry.clone(),
+    );
     // Also reap sessions whose first WebSocket connection never arrives.
     schedule_idle_cleanup(req.id.clone(), registry.clone(), session, 0);
     (StatusCode::OK, Json(session_response(&req.id)))
@@ -363,7 +376,10 @@ fn spawn_stdout_reader(
 async fn remove_and_kill(registry: &LspRegistry, id: &str, session: &Arc<LspSession>) {
     let removed = {
         let mut sessions = registry.write().await;
-        if sessions.get(id).is_some_and(|current| Arc::ptr_eq(current, session)) {
+        if sessions
+            .get(id)
+            .is_some_and(|current| Arc::ptr_eq(current, session))
+        {
             sessions.remove(id);
             true
         } else {
@@ -374,7 +390,8 @@ async fn remove_and_kill(registry: &LspRegistry, id: &str, session: &Arc<LspSess
         process_bridge::kill_session(
             &session.process,
             crate::terminal::get_config().bridges.kill_timeout_secs,
-        ).await;
+        )
+        .await;
     }
 }
 
@@ -490,7 +507,11 @@ async fn lsp_pump(
     let mut pending_send_failed = false;
     if let Some(frame) = pending {
         let frame_bytes = frame.len();
-        if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
+        if ws_send
+            .send(Message::Text(frame.clone().into()))
+            .await
+            .is_err()
+        {
             *session.pending_output.lock().await = Some(frame);
             pending_send_failed = true;
             tracing::warn!(
@@ -498,7 +519,9 @@ async fn lsp_pump(
                 "retaining an unsent LSP frame for the next WebSocket connection"
             );
         } else {
-            session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
+            session
+                .queued_output_bytes
+                .fetch_sub(frame_bytes, Ordering::AcqRel);
             frames_forwarded += 1;
             session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
         }
@@ -562,7 +585,10 @@ async fn lsp_pump(
     if process_ended {
         let removed = {
             let mut sessions = registry.write().await;
-            if sessions.get(&id).is_some_and(|current| Arc::ptr_eq(current, &session)) {
+            if sessions
+                .get(&id)
+                .is_some_and(|current| Arc::ptr_eq(current, &session))
+            {
                 sessions.remove(&id);
                 true
             } else {
