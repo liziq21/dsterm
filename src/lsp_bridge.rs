@@ -4,7 +4,7 @@
 //! reader continuously drains Content-Length frames into a bounded queue;
 //! that queue survives short disconnects and is handed to the next exclusive
 //! WebSocket connection.
-use crate::process_bridge::{self, SpawnConfig};
+use crate::process_bridge::{self, ProcessSession, SpawnConfig};
 use crate::proto_frame::{encode_frame, FrameDecoder};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
@@ -106,7 +106,7 @@ async fn start_handler(
 
     let stdout = process.stdout.lock().await.take();
     let Some(stdout) = stdout else {
-        process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+        process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": "LSP stdout unavailable", "id": req.id})));
     };
 
@@ -161,12 +161,12 @@ fn spawn_stdout_reader(
                                 Err(mpsc::error::TrySendError::Full(_)) => {
                                     tracing::error!(session_id = %id, frames_read, queue_capacity = OUTPUT_QUEUE_CAPACITY,
                                         "LSP output queue overflow; terminating session to avoid silent protocol loss");
-                                    process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
                                     return;
                                 }
                                 Err(mpsc::error::TrySendError::Closed(_)) => {
                                     tracing::warn!(session_id = %id, frames_read, "LSP output receiver closed");
-                                    process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
                                     return;
                                 }
                             }
@@ -174,7 +174,7 @@ fn spawn_stdout_reader(
                     }
                     Err(error) => {
                         tracing::error!(session_id = %id, error = %error, "invalid LSP frame from child; terminating session");
-                        process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                        process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
                         return;
                     }
                 },
