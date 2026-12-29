@@ -44,10 +44,6 @@ pub struct RenameRequest {
     to: String,
 }
 
-#[derive(Debug, Serialize)]
-struct FsError {
-    error: String,
-}
 
 /// Windows `canonicalize()` returns extended-length (`\\?\`)
 /// verbatim paths, which the OS treats literally (no `.`/`..`
@@ -172,9 +168,7 @@ fn resolve_physical(path: &StdPath) -> PathBuf {
 fn fs_error(status: axum::http::StatusCode, error: impl ToString) -> axum::response::Response {
     (
         status,
-        Json(FsError {
-            error: error.to_string(),
-        }),
+        Json(crate::api_error::from_status(status, error.to_string())),
     )
         .into_response()
 }
