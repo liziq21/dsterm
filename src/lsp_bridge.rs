@@ -314,7 +314,9 @@ fn spawn_stdout_reader(
                                     return;
                                 }
                                 Err(mpsc::error::TrySendError::Closed(frame)) => {
-                                    session.queued_output_bytes.fetch_sub(frame.len(), Ordering::AcqRel);
+                                    session
+                                        .queued_output_bytes
+                                        .fetch_sub(frame.len(), Ordering::AcqRel);
                                     session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::warn!(
                                         session_id = %id,
