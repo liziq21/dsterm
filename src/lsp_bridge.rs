@@ -497,7 +497,15 @@ async fn websocket_handler(
     task::spawn(async move {
         tokio::time::sleep(WEBSOCKET_HANDSHAKE_TIMEOUT).await;
         if timeout_session.connected.load(Ordering::Acquire)
-            && timeout_session.epoch.load(Ordering::Acquire) == claim_epoch
+            && timeout_session
+                .epoch
+                .compare_exchange(
+                    claim_epoch,
+                    claim_epoch + 1,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .is_ok()
         {
             tracing::warn!(
                 session_id = %timeout_id,
@@ -505,7 +513,6 @@ async fn websocket_handler(
                 "LSP WebSocket handshake did not complete; terminating reserved session"
             );
             timeout_session.connected.store(false, Ordering::Release);
-            timeout_session.epoch.fetch_add(1, Ordering::AcqRel);
             remove_and_kill(&timeout_registry, &timeout_id, &timeout_session).await;
         }
     });
@@ -514,11 +521,19 @@ async fn websocket_handler(
         // A delayed upgrade must not revive a session already reaped by the
         // handshake timeout. The atomic epoch check races safely with the
         // timeout task's invalidation above.
-        if session.epoch.load(Ordering::Acquire) != claim_epoch {
+        if session
+            .epoch
+            .compare_exchange(
+                claim_epoch,
+                claim_epoch + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_err()
+        {
             tracing::warn!(session_id = %id, "ignoring a WebSocket upgrade after its session reservation expired");
             return;
         }
-        session.epoch.fetch_add(1, Ordering::AcqRel);
         lsp_pump(socket, id, registry, session, receiver).await;
     })
 }
