@@ -164,7 +164,11 @@ fn valid_id(id: &str) -> bool {
 
 /// Build an additive, machine-readable HTTP error while preserving the
 /// legacy string-valued `error` field consumed by existing clients.
-fn lsp_error(code: &'static str, message: impl Into<String>, id: Option<&str>) -> Json<serde_json::Value> {
+fn lsp_error(
+    code: &'static str,
+    message: impl Into<String>,
+    id: Option<&str>,
+) -> Json<serde_json::Value> {
     let mut body = crate::api_error::body(code, message);
     if let Some(id) = id {
         body["id"] = serde_json::Value::String(id.to_string());
