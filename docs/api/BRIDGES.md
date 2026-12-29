@@ -82,10 +82,15 @@ POST /lsp/start
 
 **Errors:**
 
-| Status | Condition |
-| -------- | ----------- |
-| 409 | Session ID already exists |
-| 500 | Spawn failed |
+Error bodies preserve the string-valued `error` field and include a stable
+`code` field for programmatic handling.
+
+| Status | Code | Condition |
+| -------- | ----------- | ----------- |
+| 400 | `invalid_session_id` | Session ID is invalid |
+| 409 | `session_conflict` | Session ID already exists |
+| 500 | `process_spawn_failed` | Process could not be started |
+| 500 | `lsp_stdout_unavailable` | Spawned process has no available stdout |
 
 #### Kill LSP Session(s)
 
