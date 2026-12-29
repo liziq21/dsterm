@@ -243,6 +243,7 @@ async fn lsp_pump(
     let (mut ws_send, mut ws_recv) = socket.split();
     let mut frames_forwarded: u64 = 0;
     let mut frames_received: u64 = 0;
+    let mut process_ended = false;
     loop {
         tokio::select! {
             incoming = ws_recv.next() => match incoming {
@@ -271,9 +272,32 @@ async fn lsp_pump(
                     frames_forwarded += 1;
                     if ws_send.send(Message::Text(frame.into())).await.is_err() { break; }
                 }
-                None => break,
+                None => {
+                    process_ended = true;
+                    break;
+                }
             }
         }
+    }
+    if process_ended {
+        let removed = {
+            let mut sessions = registry.write().await;
+            if sessions.get(&id).is_some_and(|current| Arc::ptr_eq(current, &session)) {
+                sessions.remove(&id);
+                true
+            } else {
+                false
+            }
+        };
+        if removed {
+            tracing::warn!(session_id = %id, frames_received, frames_forwarded,
+                "LSP process exited; removing session");
+            process_bridge::kill_session(
+                &session.process,
+                crate::terminal::get_config().bridges.kill_timeout_secs,
+            ).await;
+        }
+        return;
     }
     tracing::info!(session_id = %id, frames_received, frames_forwarded,
         "LSP WebSocket detached; retaining process for reconnect grace period");
