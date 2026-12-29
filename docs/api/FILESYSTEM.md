@@ -18,8 +18,14 @@ max_read_bytes = 2097152
 
 Every `path` is resolved against `workspace_root` and lexically normalized.
 Requests that escape the root are rejected with HTTP 400
-(`{"error":"Path escapes workspace root"}`). When `enabled = false`, every
-endpoint returns HTTP 403 (`{"error":"Filesystem API is disabled"}`).
+(`{"error":"Path escapes workspace root","code":"invalid_request"}`). When
+`enabled = false`, every endpoint returns HTTP 403
+(`{"error":"Filesystem API is disabled","code":"forbidden"}`).
+
+Filesystem error responses preserve the legacy string-valued `error` field
+and include a stable `code` derived from the HTTP status. Other common codes
+include `not_found`, `payload_too_large`, and `internal_error`; see
+[ERRORS.md](./ERRORS.md) for the shared error contract.
 
 ## GET /fs/read?path=<relative>
 
