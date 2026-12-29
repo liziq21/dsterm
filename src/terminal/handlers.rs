@@ -944,6 +944,21 @@ pub async fn terminate_terminal(
         drop(session.writer.lock().await);
         session.scrollback.cleanup();
 
+        // Do not rely exclusively on the child-waiter thread to wake the
+        // WebSocket. On Windows the PTY child handle can report a completed
+        // kill before the waiter has published its status; explicitly publish
+        // termination after removing the session so connected clients always
+        // receive the exit control frame. Preserve a natural exit status if
+        // the process had already finished.
+        {
+            let mut exit_status = session.exit_status.lock().unwrap();
+            if exit_status.is_none() {
+                *exit_status = Some(false);
+            }
+        }
+        session.exit_notify.notify_waiters();
+        session.exit_notify.notify_one();
+
         match result {
             Ok(_) => {
                 tracing::info!("Terminal {} terminated successfully", pid);
