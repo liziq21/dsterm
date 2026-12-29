@@ -212,7 +212,7 @@ pub async fn create_terminal(
         Err(e) => {
             return (
                 axum::http::StatusCode::BAD_REQUEST,
-                Json(ErrorResponse { error: e }),
+                Json(ErrorResponse::new("invalid_request", e)),
             )
                 .into_response()
         }
@@ -222,7 +222,7 @@ pub async fn create_terminal(
         Err(e) => {
             return (
                 axum::http::StatusCode::BAD_REQUEST,
-                Json(ErrorResponse { error: e }),
+                Json(ErrorResponse::new("invalid_request", e)),
             )
                 .into_response()
         }
@@ -339,9 +339,7 @@ pub async fn create_terminal(
                     // Do NOT fall back; report immediately.
                     tracing::error!("spawn_command failed: {}", e);
                     drop(pair); // explicitly close PTY master/slave before returning
-                    return Json(ErrorResponse {
-                        error: format!("Failed to spawn command: {e}"),
-                    })
+                    return Json(ErrorResponse::new("process_spawn_failed", format!("Failed to spawn command: {e}")))
                     .into_response();
                 }
             }
@@ -363,11 +361,10 @@ pub async fn create_terminal(
                     Ok(pair) => pair,
                     Err(fb_err) => {
                         tracing::error!("TIOCGPTPEER fallback also failed: {}", fb_err);
-                        return Json(ErrorResponse {
-                            error: format!(
-                                "Failed to open PTY: {e}; TIOCGPTPEER fallback: {fb_err}"
-                            ),
-                        })
+                        return Json(ErrorResponse::new(
+                            "pty_open_failed",
+                            format!("Failed to open PTY: {e}; TIOCGPTPEER fallback: {fb_err}"),
+                        ))
                         .into_response();
                     }
                 }
@@ -375,9 +372,7 @@ pub async fn create_terminal(
             #[cfg(not(unix))]
             {
                 tracing::error!("Native PTY open failed: {}", e);
-                return Json(ErrorResponse {
-                    error: format!("Failed to open PTY: {e}"),
-                })
+                return Json(ErrorResponse::new("pty_open_failed", format!("Failed to open PTY: {e}")))
                 .into_response();
             }
         }
@@ -394,9 +389,7 @@ pub async fn create_terminal(
             tracing::error!("Failed to clone PTY reader: {}", e);
             let _ = child.kill();
             let _ = child.wait();
-            return Json(ErrorResponse {
-                error: format!("Failed to clone PTY reader: {e}"),
-            })
+            return Json(ErrorResponse::new("pty_reader_unavailable", format!("Failed to clone PTY reader: {e}")))
             .into_response();
         }
     };
@@ -406,9 +399,7 @@ pub async fn create_terminal(
             tracing::error!("Failed to take PTY writer: {}", e);
             let _ = child.kill();
             let _ = child.wait();
-            return Json(ErrorResponse {
-                error: format!("Failed to take PTY writer: {e}"),
-            })
+            return Json(ErrorResponse::new("pty_writer_unavailable", format!("Failed to take PTY writer: {e}")))
             .into_response();
         }
     };
@@ -565,7 +556,7 @@ pub async fn resize_terminal(
         Err(e) => {
             return (
                 axum::http::StatusCode::BAD_REQUEST,
-                Json(ErrorResponse { error: e }),
+                Json(ErrorResponse::new("invalid_request", e)),
             )
                 .into_response()
         }
@@ -575,7 +566,7 @@ pub async fn resize_terminal(
         Err(e) => {
             return (
                 axum::http::StatusCode::BAD_REQUEST,
-                Json(ErrorResponse { error: e }),
+                Json(ErrorResponse::new("invalid_request", e)),
             )
                 .into_response()
         }
@@ -599,15 +590,11 @@ pub async fn resize_terminal(
 
         match session.master.lock().await.resize(size) {
             Ok(_) => Json(serde_json::json!({"success": true})).into_response(),
-            Err(e) => Json(ErrorResponse {
-                error: format!("Failed to resize: {e}"),
-            })
+            Err(e) => Json(ErrorResponse::new("resize_failed", format!("Failed to resize: {e}")))
             .into_response(),
         }
     } else {
-        Json(ErrorResponse {
-            error: "Session not found".to_string(),
-        })
+        Json(ErrorResponse::new("not_found", "Session not found"))
         .into_response()
     }
 }
@@ -993,17 +980,16 @@ pub async fn terminate_terminal(
             }
             Err(e) => {
                 tracing::error!("Failed to terminate terminal {}: {}", pid, e);
-                Json(ErrorResponse {
-                    error: format!("Failed to terminate terminal {pid}: {e}"),
-                })
+                Json(ErrorResponse::new(
+                    "termination_failed",
+                    format!("Failed to terminate terminal {pid}: {e}"),
+                ))
                 .into_response()
             }
         }
     } else {
         tracing::error!("Failed to terminate terminal {}: session not found", pid);
-        Json(ErrorResponse {
-            error: "Session not found".to_string(),
-        })
+        Json(ErrorResponse::new("not_found", "Session not found"))
         .into_response()
     }
 }
