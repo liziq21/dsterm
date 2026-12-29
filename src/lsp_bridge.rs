@@ -180,7 +180,7 @@ fn spawn_stdout_reader(
                 },
                 Err(error) => {
                     tracing::error!(session_id = %id, error = %error, "failed reading LSP process stdout");
-                    process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
                     return;
                 }
             }
