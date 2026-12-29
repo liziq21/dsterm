@@ -162,6 +162,19 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+/// Build an additive, machine-readable HTTP error while preserving the
+/// legacy string-valued `error` field consumed by existing clients.
+fn lsp_error(code: &'static str, message: impl Into<String>, id: Option<&str>) -> Json<serde_json::Value> {
+    let mut body = serde_json::json!({
+        "error": message.into(),
+        "code": code,
+    });
+    if let Some(id) = id {
+        body["id"] = serde_json::Value::String(id.to_string());
+    }
+    Json(body)
+}
+
 fn session_response(id: &str) -> serde_json::Value {
     let mut response = serde_json::json!({
         "id": id,
@@ -180,13 +193,13 @@ async fn start_handler(
     if !valid_id(&req.id) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "invalid session id"})),
+            lsp_error("invalid_session_id", "invalid session id", None),
         );
     }
     if registry.read().await.contains_key(&req.id) {
         return (
             StatusCode::CONFLICT,
-            Json(serde_json::json!({"error": "session exists", "id": req.id})),
+            lsp_error("session_conflict", "session exists", Some(&req.id)),
         );
     }
 
@@ -204,7 +217,7 @@ async fn start_handler(
         Err((code, message)) => {
             return (
                 StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-                Json(serde_json::json!({"error": message, "id": req.id})),
+                lsp_error("process_spawn_failed", message, Some(&req.id)),
             );
         }
     };
@@ -218,7 +231,7 @@ async fn start_handler(
         .await;
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({"error": "LSP stdout unavailable", "id": req.id})),
+            lsp_error("lsp_stdout_unavailable", "LSP stdout unavailable", Some(&req.id)),
         );
     };
 
@@ -249,7 +262,7 @@ async fn start_handler(
             .await;
             return (
                 StatusCode::CONFLICT,
-                Json(serde_json::json!({"error": "session exists", "id": req.id})),
+                lsp_error("session_conflict", "session exists", Some(&req.id)),
             );
         }
         sessions.insert(req.id.clone(), session.clone());
@@ -403,7 +416,7 @@ async fn reconnect_handler(
     if !valid_id(&req.id) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "invalid session id"})),
+            lsp_error("invalid_session_id", "invalid session id", None),
         );
     }
     {
@@ -411,13 +424,13 @@ async fn reconnect_handler(
         let Some(session) = sessions.get(&req.id) else {
             return (
                 StatusCode::NOT_FOUND,
-                Json(serde_json::json!({"error": "session not found", "id": req.id})),
+                lsp_error("session_not_found", "session not found", Some(&req.id)),
             );
         };
         if session.connected.load(Ordering::Acquire) {
             return (
                 StatusCode::CONFLICT,
-                Json(serde_json::json!({"error": "session already connected", "id": req.id})),
+                lsp_error("session_already_connected", "session already connected", Some(&req.id)),
             );
         }
     }
@@ -437,7 +450,7 @@ async fn kill_handler(
     if req.id.is_none() && req.all != Some(true) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "must provide id or all:true"})),
+            lsp_error("missing_kill_target", "must provide id or all:true", None),
         );
     }
     let killed = if let Some(id) = req.id {
@@ -795,3 +808,26 @@ mod tests {
         assert!(!valid_id(&"x".repeat(81)));
     }
 }
+
+#[cfg(test)]
+mod api_error_tests {
+    use super::*;
+
+    #[test]
+    fn lsp_error_keeps_legacy_message_and_adds_stable_code() {
+        let Json(body) = lsp_error("session_not_found", "session not found", Some("dart-lsp"));
+        assert_eq!(body["error"], "session not found");
+        assert_eq!(body["code"], "session_not_found");
+        assert_eq!(body["id"], "dart-lsp");
+        assert!(body["error"].is_string());
+    }
+
+    #[test]
+    fn lsp_error_can_omit_optional_session_id() {
+        let Json(body) = lsp_error("invalid_session_id", "invalid session id", None);
+        assert_eq!(body["error"], "invalid session id");
+        assert_eq!(body["code"], "invalid_session_id");
+        assert!(body.get("id").is_none());
+    }
+}
+
