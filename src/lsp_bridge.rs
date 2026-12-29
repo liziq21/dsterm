@@ -5,7 +5,8 @@
 //! that queue survives short disconnects and is handed to the next exclusive
 //! WebSocket connection.
 use crate::process_bridge::{self, ProcessSession, SpawnConfig};
-use crate::proto_frame::{encode_frame, FrameDecoder};
+use crate::proto_frame::encode_frame;
+use bytes::{Buf, BytesMut};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -25,6 +26,79 @@ use tokio::task;
 
 const OUTPUT_QUEUE_CAPACITY: usize = 512;
 const RECONNECT_GRACE: Duration = Duration::from_secs(30);
+const MAX_LSP_HEADER_BYTES: usize = 8 * 1024;
+const MAX_LSP_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+struct LspFrameDecoder {
+    buffer: BytesMut,
+    expected_length: Option<usize>,
+}
+
+impl LspFrameDecoder {
+    fn new() -> Self {
+        Self {
+            buffer: BytesMut::new(),
+            expected_length: None,
+        }
+    }
+
+    fn feed(&mut self, bytes: &[u8]) -> Result<Vec<String>, String> {
+        self.buffer.extend_from_slice(bytes);
+        let mut messages = Vec::new();
+
+        loop {
+            if let Some(length) = self.expected_length {
+                if self.buffer.len() < length {
+                    break;
+                }
+                let payload = self.buffer.split_to(length);
+                self.expected_length = None;
+                let message = String::from_utf8(payload.to_vec())
+                    .map_err(|error| format!("LSP payload is not UTF-8: {error}"))?;
+                if message.is_empty() {
+                    return Err("LSP frame payload is empty".to_string());
+                }
+                messages.push(message);
+                continue;
+            }
+
+            let Some(header_end) = self.buffer.windows(4).position(|window| window == b"\\r\\n\\r\\n") else {
+                if self.buffer.len() > MAX_LSP_HEADER_BYTES {
+                    return Err("LSP frame header exceeds the configured limit".to_string());
+                }
+                break;
+            };
+            if header_end > MAX_LSP_HEADER_BYTES {
+                return Err("LSP frame header exceeds the configured limit".to_string());
+            }
+            let header = std::str::from_utf8(&self.buffer[..header_end])
+                .map_err(|error| format!("LSP frame header is not UTF-8: {error}"))?;
+            let mut content_length = None;
+            for line in header.split("\\r\\n") {
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.trim().eq_ignore_ascii_case("content-length") {
+                        if content_length.is_some() {
+                            return Err("LSP frame contains duplicate Content-Length headers".to_string());
+                        }
+                        let parsed = value
+                            .trim()
+                            .parse::<usize>()
+                            .map_err(|_| "LSP Content-Length is invalid".to_string())?;
+                        if parsed == 0 || parsed > MAX_LSP_FRAME_BYTES {
+                            return Err(format!("LSP Content-Length {parsed} is outside the allowed range"));
+                        }
+                        content_length = Some(parsed);
+                    }
+                }
+            }
+            let length = content_length.ok_or_else(|| "LSP frame is missing Content-Length".to_string())?;
+            self.buffer.advance(header_end + 4);
+            self.expected_length = Some(length);
+        }
+
+        Ok(messages)
+    }
+}
 
 pub struct LspSession {
     process: Arc<ProcessSession>,
@@ -160,7 +234,7 @@ fn spawn_stdout_reader(
     registry: LspRegistry,
 ) {
     task::spawn(async move {
-        let mut decoder = FrameDecoder::new();
+        let mut decoder = LspFrameDecoder::new();
         let mut buffer = [0u8; 8192];
         let mut frames_read: u64 = 0;
         loop {
