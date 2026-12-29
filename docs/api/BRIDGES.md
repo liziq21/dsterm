@@ -103,6 +103,11 @@ The reconnect and kill handlers use these additional codes:
 The `id` field is included when a request-specific session ID is available.
 The `error` field remains a string for compatibility.
 
+The shared process bridge used by DAP, MCP, Extension Host, and Agent routes
+also returns `session_conflict` when an ID is already registered and
+`process_spawn_failed` when the requested process cannot be started. These
+responses retain the `id` field and the string-valued `error` field.
+
 #### Kill LSP Session(s)
 
 ```text
