@@ -16,7 +16,7 @@ use axum::{Json, Router};
 use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -28,6 +28,7 @@ const OUTPUT_QUEUE_CAPACITY: usize = 512;
 const RECONNECT_GRACE: Duration = Duration::from_secs(30);
 const MAX_LSP_HEADER_BYTES: usize = 8 * 1024;
 const MAX_LSP_FRAME_BYTES: usize = 16 * 1024 * 1024;
+const MAX_LSP_QUEUE_BYTES: usize = 16 * 1024 * 1024;
 
 struct LspFrameDecoder {
     buffer: BytesMut,
@@ -112,6 +113,8 @@ impl LspFrameDecoder {
 pub struct LspSession {
     process: Arc<ProcessSession>,
     output: Mutex<Option<mpsc::Receiver<String>>>,
+    pending_output: Mutex<Option<String>>,
+    queued_output_bytes: AtomicUsize,
     connected: AtomicBool,
     epoch: AtomicU64,
     frames_read: AtomicU64,
@@ -209,6 +212,8 @@ async fn start_handler(
     let session = Arc::new(LspSession {
         process: process.clone(),
         output: Mutex::new(Some(receiver)),
+        pending_output: Mutex::new(None),
+        queued_output_bytes: AtomicUsize::new(0),
         connected: AtomicBool::new(false),
         epoch: AtomicU64::new(0),
         frames_read: AtomicU64::new(0),
@@ -261,11 +266,29 @@ fn spawn_stdout_reader(
                         for frame in frames {
                             frames_read += 1;
                             session.frames_read.fetch_add(1, Ordering::Relaxed);
+                            let frame_bytes = frame.len();
+                            let queued_bytes = session
+                                .queued_output_bytes
+                                .fetch_add(frame_bytes, Ordering::AcqRel);
+                            if queued_bytes.saturating_add(frame_bytes) > MAX_LSP_QUEUE_BYTES {
+                                session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
+                                session.frames_dropped.fetch_add(1, Ordering::Relaxed);
+                                tracing::error!(
+                                    session_id = %id,
+                                    queued_bytes,
+                                    frame_bytes,
+                                    queue_byte_limit = MAX_LSP_QUEUE_BYTES,
+                                    "LSP output byte queue overflow; terminating session to avoid silent protocol loss"
+                                );
+                                remove_and_kill(&registry, &id, &session).await;
+                                return;
+                            }
                             match sender.try_send(frame) {
                                 Ok(()) => {
                                     session.frames_queued.fetch_add(1, Ordering::Relaxed);
                                 }
-                                Err(mpsc::error::TrySendError::Full(_)) => {
+                                Err(mpsc::error::TrySendError::Full(frame)) => {
+                                    session.queued_output_bytes.fetch_sub(frame.len(), Ordering::AcqRel);
                                     session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::error!(
                                         session_id = %id,
@@ -276,7 +299,8 @@ fn spawn_stdout_reader(
                                     remove_and_kill(&registry, &id, &session).await;
                                     return;
                                 }
-                                Err(mpsc::error::TrySendError::Closed(_)) => {
+                                Err(mpsc::error::TrySendError::Closed(frame)) => {
+                                    session.queued_output_bytes.fetch_sub(frame.len(), Ordering::AcqRel);
                                     session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::warn!(
                                         session_id = %id,
@@ -414,7 +438,26 @@ async fn lsp_pump(
     let mut frames_forwarded: u64 = 0;
     let mut frames_received: u64 = 0;
     let mut process_ended = false;
+
+    // A frame removed from the queue but not accepted by the WebSocket is
+    // retained separately and replayed before later queued frames.
+    let pending = session.pending_output.lock().await.take();
+    if let Some(frame) = pending {
+        let frame_bytes = frame.len();
+        if ws_send.send(Message::Text(frame.into())).await.is_err() {
+            *session.pending_output.lock().await = Some(frame);
+            tracing::warn!(session_id = %id, "retaining an unsent LSP frame for the next WebSocket connection");
+        } else {
+            session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
+            frames_forwarded += 1;
+            session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     loop {
+        if session.pending_output.lock().await.is_some() {
+            break;
+        }
         tokio::select! {
             incoming = ws_recv.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
@@ -445,9 +488,13 @@ async fn lsp_pump(
             },
             frame = output.recv() => match frame {
                 Some(frame) => {
-                    if ws_send.send(Message::Text(frame.into())).await.is_err() {
+                    let frame_bytes = frame.len();
+                    if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
+                        *session.pending_output.lock().await = Some(frame);
+                        tracing::warn!(session_id = %id, "retaining an unsent LSP frame for the next WebSocket connection");
                         break;
                     }
+                    session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
                     frames_forwarded += 1;
                     session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
                 }
@@ -486,6 +533,7 @@ async fn lsp_pump(
         frames_read_total = session.frames_read.load(Ordering::Relaxed),
         frames_queued_total = session.frames_queued.load(Ordering::Relaxed),
         frames_dropped_total = session.frames_dropped.load(Ordering::Relaxed),
+        queued_output_bytes = session.queued_output_bytes.load(Ordering::Relaxed),
         frames_forwarded_total = session.frames_forwarded.load(Ordering::Relaxed),
         frames_received_total = session.frames_received.load(Ordering::Relaxed),
         connection_frames_received = frames_received,
