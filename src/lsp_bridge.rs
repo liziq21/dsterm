@@ -62,7 +62,7 @@ impl LspFrameDecoder {
                 continue;
             }
 
-            let Some(header_end) = self.buffer.windows(4).position(|window| window == b"\\r\\n\\r\\n") else {
+            let Some(header_end) = self.buffer.windows(4).position(|window| window == b"\r\n\r\n") else {
                 if self.buffer.len() > MAX_LSP_HEADER_BYTES {
                     return Err("LSP frame header exceeds the configured limit".to_string());
                 }
@@ -74,7 +74,7 @@ impl LspFrameDecoder {
             let header = std::str::from_utf8(&self.buffer[..header_end])
                 .map_err(|error| format!("LSP frame header is not UTF-8: {error}"))?;
             let mut content_length = None;
-            for line in header.split("\\r\\n") {
+            for line in header.split("\r\n") {
                 if let Some((name, value)) = line.split_once(':') {
                     if name.trim().eq_ignore_ascii_case("content-length") {
                         if content_length.is_some() {
