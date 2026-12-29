@@ -256,6 +256,78 @@ pub async fn read_file(headers: HeaderMap, Query(query): Query<PathQuery>) -> im
         Err(e) => fs_error(axum::http::StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
+
+/// Read-only access for IDE integrations to Termux-owned runtime assets.
+/// Unlike the workspace filesystem API, this endpoint is available only when
+/// a loopback token is configured and is restricted to HOME and PREFIX.
+fn runtime_read_path(requested: &str) -> anyhow::Result<PathBuf> {
+    let requested = StdPath::new(requested);
+    if !requested.is_absolute() {
+        anyhow::bail!("Runtime file path must be absolute");
+    }
+    let canonical = requested.canonicalize()?;
+    if !canonical.is_file() {
+        anyhow::bail!("Runtime path is not a regular file");
+    }
+
+    let mut roots = vec![PathBuf::from(&get_config().home)];
+    if let Some(prefix) = std::env::var_os("PREFIX") {
+        roots.push(PathBuf::from(prefix));
+    }
+    let allowed = roots.into_iter().filter_map(|root| root.canonicalize().ok())
+        .any(|root| canonical.starts_with(root));
+    if !allowed {
+        anyhow::bail!("Runtime file is outside Termux HOME/PREFIX");
+    }
+    Ok(canonical)
+}
+
+pub async fn runtime_read_file(
+    headers: HeaderMap,
+    Query(query): Query<PathQuery>,
+) -> impl IntoResponse {
+    // This endpoint deliberately refuses unauthenticated mode even though
+    // the general loopback middleware permits it for local-only setups.
+    if !crate::terminal::auth_required() || !is_loopback_authorized(&headers) {
+        return fs_error(
+            axum::http::StatusCode::FORBIDDEN,
+            "Runtime file reads require an authenticated DSTerm connection",
+        );
+    }
+
+    let requested = query.path;
+    let result = tokio::task::spawn_blocking(move || {
+        let path = runtime_read_path(&requested)
+            .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
+        let metadata = fs::metadata(&path)
+            .map_err(|e| (axum::http::StatusCode::NOT_FOUND, e.to_string()))?;
+        let max = get_config().filesystem.max_read_bytes as u64;
+        if metadata.len() > max {
+            return Err((
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "File exceeds read limit".to_string(),
+            ));
+        }
+        let bytes = fs::read(&path)
+            .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let (encoding, content) = if bytes.contains(&0) {
+            ("base64", BASE64.encode(bytes))
+        } else {
+            ("utf-8", String::from_utf8_lossy(&bytes).into_owned())
+        };
+        Ok::<_, (axum::http::StatusCode, String)>((encoding, content))
+    }).await;
+
+    match result {
+        Ok(Ok((encoding, content))) => Json(serde_json::json!({
+            "encoding": encoding,
+            "content": content
+        })).into_response(),
+        Ok(Err((status, message))) => fs_error(status, message),
+        Err(error) => fs_error(axum::http::StatusCode::INTERNAL_SERVER_ERROR, error),
+    }
+}
+
 pub async fn write_file(headers: HeaderMap, Json(req): Json<WriteRequest>) -> impl IntoResponse {
     if !filesystem_enabled() {
         return filesystem_disabled_response();
@@ -605,6 +677,7 @@ pub async fn root_info(headers: HeaderMap) -> impl IntoResponse {
 pub fn fs_routes() -> axum::Router {
     axum::Router::new()
         .route("/fs/read", axum::routing::get(read_file))
+        .route("/runtime/read-file", axum::routing::get(runtime_read_file))
         .route("/fs/write", axum::routing::post(write_file))
         .route("/fs/mkdir", axum::routing::post(mkdir))
         .route("/fs/delete", axum::routing::post(delete))
