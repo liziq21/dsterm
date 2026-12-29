@@ -460,21 +460,11 @@ async fn lsp_pump(
     }
 
     if !pending_send_failed {
-    loop {
-        tokio::select! {
-            incoming = ws_recv.next() => match incoming {
-                Some(Ok(Message::Text(text))) => {
-                    let frame = encode_frame(&text);
-                    let mut stdin = session.process.stdin.lock().await;
-                    if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
-                        break;
-                    }
-                    frames_received += 1;
-                    session.frames_received.fetch_add(1, Ordering::Relaxed);
-                }
-                Some(Ok(Message::Binary(bytes))) => {
-                    if let Ok(text) = std::str::from_utf8(&bytes) {
-                        let frame = encode_frame(text);
+        loop {
+            tokio::select! {
+                incoming = ws_recv.next() => match incoming {
+                    Some(Ok(Message::Text(text))) => {
+                        let frame = encode_frame(&text);
                         let mut stdin = session.process.stdin.lock().await;
                         if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
                             break;
@@ -482,35 +472,45 @@ async fn lsp_pump(
                         frames_received += 1;
                         session.frames_received.fetch_add(1, Ordering::Relaxed);
                     }
-                }
-                Some(Ok(Message::Ping(payload))) => {
-                    if ws_send.send(Message::Pong(payload)).await.is_err() { break; }
-                }
-                Some(Ok(Message::Pong(_))) => {}
-                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
-            },
-            frame = output.recv() => match frame {
-                Some(frame) => {
-                    let frame_bytes = frame.len();
-                    if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
-                        *session.pending_output.lock().await = Some(frame);
-                        tracing::warn!(
-                            session_id = %id,
-                            "retaining an unsent LSP frame for the next WebSocket connection"
-                        );
+                    Some(Ok(Message::Binary(bytes))) => {
+                        if let Ok(text) = std::str::from_utf8(&bytes) {
+                            let frame = encode_frame(text);
+                            let mut stdin = session.process.stdin.lock().await;
+                            if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
+                                break;
+                            }
+                            frames_received += 1;
+                            session.frames_received.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Some(Ok(Message::Ping(payload))) => {
+                        if ws_send.send(Message::Pong(payload)).await.is_err() { break; }
+                    }
+                    Some(Ok(Message::Pong(_))) => {}
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                },
+                frame = output.recv() => match frame {
+                    Some(frame) => {
+                        let frame_bytes = frame.len();
+                        if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
+                            *session.pending_output.lock().await = Some(frame);
+                            tracing::warn!(
+                                session_id = %id,
+                                "retaining an unsent LSP frame for the next WebSocket connection"
+                            );
+                            break;
+                        }
+                        session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
+                        frames_forwarded += 1;
+                        session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
+                    }
+                    None => {
+                        process_ended = true;
                         break;
                     }
-                    session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
-                    frames_forwarded += 1;
-                    session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
-                }
-                None => {
-                    process_ended = true;
-                    break;
                 }
             }
         }
-    }
     }
     if process_ended {
         let removed = {
