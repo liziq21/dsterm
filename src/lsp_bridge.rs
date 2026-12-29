@@ -281,14 +281,16 @@ fn spawn_stdout_reader(
                                 .queued_output_bytes
                                 .fetch_add(frame_bytes, Ordering::AcqRel);
                             if queued_bytes.saturating_add(frame_bytes) > MAX_LSP_QUEUE_BYTES {
-                                session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
+                                session
+                                    .queued_output_bytes
+                                    .fetch_sub(frame_bytes, Ordering::AcqRel);
                                 session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                 tracing::error!(
                                     session_id = %id,
                                     queued_bytes,
                                     frame_bytes,
                                     queue_byte_limit = MAX_LSP_QUEUE_BYTES,
-                                    "LSP output byte queue overflow; terminating session to avoid silent protocol loss"
+                                    "LSP output byte limit exceeded; terminating session"
                                 );
                                 remove_and_kill(&registry, &id, &session).await;
                                 return;
@@ -298,13 +300,15 @@ fn spawn_stdout_reader(
                                     session.frames_queued.fetch_add(1, Ordering::Relaxed);
                                 }
                                 Err(mpsc::error::TrySendError::Full(frame)) => {
-                                    session.queued_output_bytes.fetch_sub(frame.len(), Ordering::AcqRel);
+                                    session
+                                        .queued_output_bytes
+                                        .fetch_sub(frame.len(), Ordering::AcqRel);
                                     session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::error!(
                                         session_id = %id,
                                         frames_read,
                                         queue_capacity = OUTPUT_QUEUE_CAPACITY,
-                                        "LSP output queue overflow; terminating session to avoid silent protocol loss"
+                                        "LSP output queue full; terminating session"
                                     );
                                     remove_and_kill(&registry, &id, &session).await;
                                     return;
@@ -486,7 +490,9 @@ async fn lsp_pump(
                         if let Ok(text) = std::str::from_utf8(&bytes) {
                             let frame = encode_frame(text);
                             let mut stdin = session.process.stdin.lock().await;
-                            if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
+                            if stdin.write_all(&frame).await.is_err()
+                                || stdin.flush().await.is_err()
+                            {
                                 break;
                             }
                             frames_received += 1;
