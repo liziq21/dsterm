@@ -379,21 +379,27 @@ async fn reconnect_handler(
     if !valid_id(&req.id) {
         return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
     }
-    let Some(session) = registry.read().await.get(&req.id).cloned() else {
-        return (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({"error": "session not found", "id": req.id})),
-        );
+    let (session, epoch) = {
+        let sessions = registry.read().await;
+        let Some(session) = sessions.get(&req.id).cloned() else {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"error": "session not found", "id": req.id})),
+            );
+        };
+        if session.connected.load(Ordering::Acquire) {
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({"error": "session already connected", "id": req.id})),
+            );
+        }
+        // Hold the registry read lock while renewing the lease so the idle
+        // reaper cannot remove the session between lookup and renewal.
+        let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        (session, epoch)
     };
-    if session.connected.load(Ordering::Acquire) {
-        return (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({"error": "session already connected", "id": req.id})),
-        );
-    }
     // A reconnect request is an active claim attempt. Extend the idle lease
     // while the client obtains a fresh ticket and completes the WS handshake.
-    let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
     schedule_idle_cleanup(req.id.clone(), registry.clone(), session, epoch);
     (StatusCode::OK, Json(session_response(&req.id)))
 }
