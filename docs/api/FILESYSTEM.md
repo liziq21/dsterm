@@ -21,18 +21,6 @@ Requests that escape the root are rejected with HTTP 400
 (`{"error":"Path escapes workspace root"}`). When `enabled = false`, every
 endpoint returns HTTP 403 (`{"error":"Filesystem API is disabled"}`).
 
-## GET /runtime/read-file?path=<absolute>
-
-Authenticated, read-only access for IDE integrations to files owned by the Termux
-runtime. Requires a configured `--token` and the `X-Dsterm-Loopback` header.
-The canonical target must be inside the configured Termux `HOME` or the
-`PREFIX` environment directory. Symlinks resolving outside those roots are
-rejected. The existing `filesystem.max_read_bytes` limit applies. Binary files
-are returned as base64; text files are returned as UTF-8.
-
-This endpoint is independent of the optional workspace `/fs/*` API and does
-not enable filesystem writes.
-
 ## GET /fs/read?path=<relative>
 
 Reads a file. Rejects files larger than `max_read_bytes` (HTTP 413).
