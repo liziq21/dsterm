@@ -4,7 +4,7 @@
 //! reader continuously drains Content-Length frames into a bounded queue;
 //! that queue survives short disconnects and is handed to the next exclusive
 //! WebSocket connection.
-use crate::process_bridge::{self, ProcessSession, SpawnConfig};
+use crate::process_bridge::{self, SpawnConfig};
 use crate::proto_frame::{encode_frame, FrameDecoder};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
