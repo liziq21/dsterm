@@ -538,7 +538,7 @@ mod tests {
     #[test]
     fn frame_decoder_handles_fragmented_and_coalesced_messages() {
         let mut decoder = LspFrameDecoder::new();
-        let wire = b"Content-Length: 2\\r\\n\\r\\n{}Content-Length: 2\\r\\n\\r\\n[]";
+        let wire = b"Content-Length: 2\r\n\r\n{}Content-Length: 2\r\n\r\n[]";
         assert!(decoder.feed(&wire[..12]).unwrap().is_empty());
         assert_eq!(decoder.feed(&wire[12..]).unwrap(), vec!["{}", "[]"]);
     }
@@ -546,11 +546,11 @@ mod tests {
     #[test]
     fn frame_decoder_rejects_missing_or_duplicate_content_length() {
         let mut missing = LspFrameDecoder::new();
-        assert!(missing.feed(b"X-Test: 1\\r\\n\\r\\n{}").is_err());
+        assert!(missing.feed(b"X-Test: 1\r\n\r\n{}").is_err());
 
         let mut duplicate = LspFrameDecoder::new();
         assert!(duplicate
-            .feed(b"Content-Length: 2\\r\\ncontent-length: 2\\r\\n\\r\\n{}")
+            .feed(b"Content-Length: 2\r\ncontent-length: 2\r\n\r\n{}")
             .is_err());
     }
 
