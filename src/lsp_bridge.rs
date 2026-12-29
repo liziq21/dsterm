@@ -26,6 +26,7 @@ use tokio::task;
 
 const OUTPUT_QUEUE_CAPACITY: usize = 512;
 const RECONNECT_GRACE: Duration = Duration::from_secs(30);
+const WEBSOCKET_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LSP_HEADER_BYTES: usize = 8 * 1024;
 const MAX_LSP_FRAME_BYTES: usize = 16 * 1024 * 1024;
 const MAX_LSP_QUEUE_BYTES: usize = 16 * 1024 * 1024;
@@ -464,7 +465,7 @@ async fn websocket_handler(
     Path(id): Path<String>,
     State(registry): State<LspRegistry>,
 ) -> impl IntoResponse {
-    let session = {
+    let (session, claim_epoch) = {
         let sessions = registry.read().await;
         let Some(session) = sessions.get(&id).cloned() else {
             return (StatusCode::NOT_FOUND, "session not found").into_response();
@@ -476,9 +477,9 @@ async fn websocket_handler(
             )
                 .into_response();
         }
-        session.epoch.fetch_add(1, Ordering::AcqRel);
+        let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
         session.connections.fetch_add(1, Ordering::Relaxed);
-        session
+        (session, epoch)
     };
     let receiver = session.output.lock().await.take();
     let Some(receiver) = receiver else {
@@ -487,7 +488,33 @@ async fn websocket_handler(
         schedule_idle_cleanup(id, registry, session, epoch);
         return (StatusCode::CONFLICT, "LSP output receiver is unavailable").into_response();
     };
-    ws.on_upgrade(move |socket| lsp_pump(socket, id, registry, session, receiver))
+
+    // The session is reserved before the HTTP upgrade completes so another
+    // socket cannot race it. If the handshake never reaches on_upgrade, reap
+    // the reservation rather than leaving connected=true with no pump task.
+    let timeout_session = session.clone();
+    let timeout_registry = registry.clone();
+    let timeout_id = id.clone();
+    task::spawn(async move {
+        tokio::time::sleep(WEBSOCKET_HANDSHAKE_TIMEOUT).await;
+        if timeout_session.connected.load(Ordering::Acquire)
+            && timeout_session.epoch.load(Ordering::Acquire) == claim_epoch
+        {
+            tracing::warn!(
+                session_id = %timeout_id,
+                handshake_timeout_secs = WEBSOCKET_HANDSHAKE_TIMEOUT.as_secs(),
+                "LSP WebSocket handshake did not complete; terminating reserved session"
+            );
+            remove_and_kill(&timeout_registry, &timeout_id, &timeout_session).await;
+        }
+    });
+
+    ws.on_upgrade(move |socket| {
+        // Invalidate the short handshake reservation timer now that the
+        // upgraded socket has entered the LSP pump.
+        session.epoch.fetch_add(1, Ordering::AcqRel);
+        lsp_pump(socket, id, registry, session, receiver)
+    })
 }
 
 async fn lsp_pump(
