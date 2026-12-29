@@ -127,6 +127,24 @@ After sending the exit message, the session is removed and the WebSocket is clos
 
 ---
 
+## List Active Terminals
+
+```text
+GET /terminals
+```
+
+Returns the active terminal sessions:
+
+```json
+{
+  "terminals": [
+    { "pid": 12345, "terminalId": "session-identifier" }
+  ]
+}
+```
+
+An empty `terminals` array means no active PTY sessions are registered.
+
 ## Resize Terminal
 
 ```text
