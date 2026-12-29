@@ -338,7 +338,7 @@ pub async fn start_server(
         .init();
 
     let sessions: Sessions = Arc::new(DashMap::new());
-    let lsp_registry: lsp_bridge::LspRegistry = process_bridge::new_registry();
+    let lsp_registry: lsp_bridge::LspRegistry = lsp_bridge::new_registry();
     let dap_registry: dap_bridge::DapRegistry = process_bridge::new_registry();
     let extension_host_registry: extension_host_bridge::ExtensionHostRegistry =
         extension_host_bridge::new_registry();
@@ -560,7 +560,7 @@ pub async fn start_server(
                 shutdown_signal().await;
                 tracing::info!("killing all bridge sessions");
                 let (l, d, m, a, e) = tokio::join!(
-                    process_bridge::kill_all(&shutdown_lsp, kill_timeout),
+                    lsp_bridge::kill_all(&shutdown_lsp, kill_timeout),
                     process_bridge::kill_all(&shutdown_dap, kill_timeout),
                     process_bridge::kill_all(&shutdown_mcp, kill_timeout),
                     process_bridge::kill_all(&shutdown_agent, kill_timeout),
