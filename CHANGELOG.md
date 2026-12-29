@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.5] - 2026-12-29
+
+### Fixed
+- Detect a server-side WebSocket claim that remains stuck after the client disconnects. After bounded HTTP 409 retries, terminate the stale Session and restart the Acode LSP client instead of retrying forever.
+
 ## [1.13.4] - 2026-12-29
 
 ### Fixed
