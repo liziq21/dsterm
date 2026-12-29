@@ -31,6 +31,11 @@ pub struct LspSession {
     output: Mutex<Option<mpsc::Receiver<String>>>,
     connected: AtomicBool,
     epoch: AtomicU64,
+    frames_read: AtomicU64,
+    frames_forwarded: AtomicU64,
+    frames_received: AtomicU64,
+    connections: AtomicU64,
+    disconnects: AtomicU64,
 }
 
 pub type LspRegistry = Arc<RwLock<HashMap<String, Arc<LspSession>>>>;
@@ -111,6 +116,11 @@ async fn start_handler(
         output: Mutex::new(Some(receiver)),
         connected: AtomicBool::new(false),
         epoch: AtomicU64::new(0),
+        frames_read: AtomicU64::new(0),
+        frames_forwarded: AtomicU64::new(0),
+        frames_received: AtomicU64::new(0),
+        connections: AtomicU64::new(0),
+        disconnects: AtomicU64::new(0),
     });
     {
         let mut sessions = registry.write().await;
@@ -223,6 +233,7 @@ async fn websocket_handler(
             return (StatusCode::CONFLICT, "session already has an active WebSocket").into_response();
         }
         session.epoch.fetch_add(1, Ordering::AcqRel);
+        session.connections.fetch_add(1, Ordering::Relaxed);
         session
     };
     let receiver = session.output.lock().await.take();
@@ -249,6 +260,7 @@ async fn lsp_pump(
             incoming = ws_recv.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     frames_received += 1;
+                    session.frames_received.fetch_add(1, Ordering::Relaxed);
                     let frame = encode_frame(&text);
                     let mut stdin = session.process.stdin.lock().await;
                     if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() { break; }
@@ -256,6 +268,7 @@ async fn lsp_pump(
                 Some(Ok(Message::Binary(bytes))) => {
                     if let Ok(text) = std::str::from_utf8(&bytes) {
                         frames_received += 1;
+                        session.frames_received.fetch_add(1, Ordering::Relaxed);
                         let frame = encode_frame(text);
                         let mut stdin = session.process.stdin.lock().await;
                         if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() { break; }
@@ -270,6 +283,7 @@ async fn lsp_pump(
             frame = output.recv() => match frame {
                 Some(frame) => {
                     frames_forwarded += 1;
+                    session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
                     if ws_send.send(Message::Text(frame.into())).await.is_err() { break; }
                 }
                 None => {
@@ -299,8 +313,18 @@ async fn lsp_pump(
         }
         return;
     }
-    tracing::info!(session_id = %id, frames_received, frames_forwarded,
-        "LSP WebSocket detached; retaining process for reconnect grace period");
+    session.disconnects.fetch_add(1, Ordering::Relaxed);
+    tracing::info!(
+        session_id = %id,
+        connection_number = session.connections.load(Ordering::Relaxed),
+        disconnect_count = session.disconnects.load(Ordering::Relaxed),
+        frames_read_total = session.frames_read.load(Ordering::Relaxed),
+        frames_forwarded_total = session.frames_forwarded.load(Ordering::Relaxed),
+        frames_received_total = session.frames_received.load(Ordering::Relaxed),
+        connection_frames_received = frames_received,
+        connection_frames_forwarded = frames_forwarded,
+        "LSP WebSocket detached; retaining process for reconnect grace period"
+    );
     *session.output.lock().await = Some(output);
     session.connected.store(false, Ordering::Release);
     let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
