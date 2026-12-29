@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.6] - 2026-12-29
+
+### Fixed
+- Publish terminal exit status and notify connected WebSockets directly after explicit termination instead of relying solely on the child-waiter thread.
+- Store a notification permit for the race where a WebSocket checks the exit status immediately before registering its notification wait, fixing the Windows ZIM terminal lifecycle test timeout.
+
 ## [1.13.5] - 2026-12-29
 
 ### Fixed
