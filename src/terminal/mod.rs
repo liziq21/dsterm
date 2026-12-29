@@ -178,7 +178,6 @@ pub async fn require_loopback_token(
         let header_authenticated = token_accepted(true, presented, loopback_token());
         let uri = request.uri();
         let is_ws_upgrade = request.method() == axum::http::Method::GET
-            && uri.path().starts_with("/lsp/")
             && request
                 .headers()
                 .get(axum::http::header::UPGRADE)
@@ -193,27 +192,32 @@ pub async fn require_loopback_token(
                         .any(|p| p.trim().eq_ignore_ascii_case("upgrade"))
                 });
         let ticket_authenticated = if !header_authenticated && is_ws_upgrade {
-            let raw_id = uri.path().strip_prefix("/lsp/").unwrap_or_default();
-            let id = urlencoding::decode(raw_id).ok();
             let ticket = uri.query().and_then(|q| {
                 url::form_urlencoded::parse(q.as_bytes())
                     .find(|(key, _)| key == "ticket")
                     .map(|(_, value)| value.into_owned())
             });
-            match (id, ticket) {
-                (Some(id), Some(ticket)) if !id.is_empty() && !ticket.is_empty() => {
-                    crate::lsp_ticket::consume(&id, &ticket)
-                }
-                _ => false,
-            }
-        } else {
-            false
-        };
+            if let Some(ticket) = ticket.filter(|value| !value.is_empty()) {
+                if let Some(raw_id) = uri.path().strip_prefix("/lsp/") {
+                    match urlencoding::decode(raw_id) {
+                        Ok(id) if !id.is_empty() => crate::lsp_ticket::consume(&id, &ticket),
+                        _ => false,
+                    }
+                } else if let Some(raw_pid) = uri.path().strip_prefix("/terminals/") {
+                    if !raw_pid.is_empty() && !raw_pid.contains('/') {
+                        match raw_pid.parse::<u32>() {
+                            Ok(pid) => crate::terminal_ticket::consume(pid, &ticket),
+                            Err(_) => false,
+                        }
+                    } else { false }
+                } else { false }
+            } else { false }
+        } else { false };
         if !header_authenticated && !ticket_authenticated {
             return (
                 axum::http::StatusCode::UNAUTHORIZED,
                 [(axum::http::header::CONTENT_TYPE, "application/json")],
-                r#"{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing or invalid X-Dsterm-Loopback token or LSP WebSocket ticket"}}"#,
+                r#"{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing or invalid X-Dsterm-Loopback token or WebSocket ticket"}}"#,
             ).into_response();
         }
     }
@@ -483,6 +487,7 @@ pub async fn start_server(
         .route("/", get(|| async { "Rust based DSTerm server" }))
         .route("/terminals", post(create_terminal).get(list_terminals))
         .route("/terminals/{pid}/resize", post(resize_terminal))
+        .route("/terminals/{pid}/ticket", post(create_terminal_ticket))
         .route("/terminals/{pid}", get(terminal_websocket))
         .route("/terminals/{pid}/terminate", post(terminate_terminal))
         .route("/execute-command", post(execute_command))

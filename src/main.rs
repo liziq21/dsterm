@@ -21,6 +21,7 @@ mod relay;
 mod startup;
 mod sysmon;
 mod terminal;
+mod terminal_ticket;
 mod transfer;
 mod updates;
 mod utils;

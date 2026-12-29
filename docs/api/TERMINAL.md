@@ -57,6 +57,29 @@ The response body is a plain text string containing the PID of the spawned child
 
 ---
 
+## Terminal WebSocket Ticket (authenticated clients)
+
+```text
+POST /terminals/{pid}/ticket
+```
+
+Create a short-lived credential for a browser WebSocket client that cannot set
+custom request headers. This endpoint requires the normal
+`X-Dsterm-Loopback` authentication header when DSTerm is configured with
+`--token`. The terminal PID must identify an active PTY session.
+
+### Response
+
+```json
+{ "ticket": "<32 lowercase hexadecimal characters>", "expires_in": 30 }
+```
+
+The ticket expires after 30 seconds, is bound to the requested PID, and can
+be consumed only once. Connect using
+`GET /terminals/{pid}?ticket=<ticket>`. Never put the long-lived DSTerm
+Token in a WebSocket URL. A ticket for another PID, an expired ticket, or a
+reused ticket is rejected. Tickets are omitted from request trace logs.
+
 ## Terminal WebSocket
 
 ```text

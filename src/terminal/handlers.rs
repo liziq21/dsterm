@@ -613,6 +613,22 @@ pub async fn resize_terminal(
     }
 }
 
+/// Issue a short-lived, single-use WebSocket credential for one PTY session.
+/// The caller must authenticate this HTTP request with X-Dsterm-Loopback.
+pub async fn create_terminal_ticket(
+    Path(pid): Path<u32>,
+    State(sessions): State<Sessions>,
+) -> impl IntoResponse {
+    if !sessions.contains_key(&pid) {
+        return (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(ErrorResponse::new("not_found", "Terminal session not found")),
+        ).into_response();
+    }
+    let ticket = crate::terminal_ticket::issue(pid);
+    Json(serde_json::json!({ "ticket": ticket, "expires_in": 30 })).into_response()
+}
+
 pub async fn terminal_websocket(
     ws: WebSocketUpgrade,
     Path(pid): Path<u32>,

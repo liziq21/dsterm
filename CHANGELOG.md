@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.7] - 2026-12-29
+
+### Added
+- Add authenticated terminal WebSocket tickets: 30-second, single-use credentials bound to one active PTY PID, allowing browser clients to upgrade without exposing the long-lived DSTerm Token.
+
+
 ## [1.13.6] - 2026-12-29
 
 ### Fixed
