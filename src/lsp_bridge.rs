@@ -402,7 +402,7 @@ async fn reconnect_handler(
     if !valid_id(&req.id) {
         return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
     }
-    let (session, epoch) = {
+    let session = {
         let sessions = registry.read().await;
         let Some(session) = sessions.get(&req.id).cloned() else {
             return (
@@ -416,14 +416,13 @@ async fn reconnect_handler(
                 Json(serde_json::json!({"error": "session already connected", "id": req.id})),
             );
         }
-        // Hold the registry read lock while renewing the lease so the idle
-        // reaper cannot remove the session between lookup and renewal.
-        let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
-        (session, epoch)
+        session
     };
-    // A reconnect request is an active claim attempt. Extend the idle lease
-    // while the client obtains a fresh ticket and completes the WS handshake.
-    schedule_idle_cleanup(req.id.clone(), registry.clone(), session, epoch);
+    // Issuing a one-time ticket is not a successful reconnect. Do not renew
+    // the idle lease here: a client retry loop could otherwise keep a dead
+    // process alive forever without ever completing the WebSocket handshake.
+    // websocket_handler advances the epoch only after it has claimed the
+    // exclusive connection, which safely cancels the existing idle reaper.
     (StatusCode::OK, Json(session_response(&req.id)))
 }
 
@@ -484,6 +483,8 @@ async fn websocket_handler(
     let receiver = session.output.lock().await.take();
     let Some(receiver) = receiver else {
         session.connected.store(false, Ordering::Release);
+        let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        schedule_idle_cleanup(id, registry, session, epoch);
         return (StatusCode::CONFLICT, "LSP output receiver is unavailable").into_response();
     };
     ws.on_upgrade(move |socket| lsp_pump(socket, id, registry, session, receiver))
