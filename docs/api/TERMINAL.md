@@ -2,6 +2,12 @@
 
 Create, connect to, resize, and terminate PTY-based interactive terminal sessions.
 
+Terminal JSON error bodies preserve the string-valued `error` field and
+include a stable machine-readable `code` field. Some legacy terminal
+operations still return an error body with HTTP 200; this status behaviour is
+preserved for compatibility. Clients should inspect the response body as
+documented rather than assuming every failure uses a non-2xx status.
+
 ## Create Terminal
 
 ```text
@@ -37,7 +43,8 @@ The response body is a plain text string containing the PID of the spawned child
 
 ```json
 {
-  "error": "Failed to open PTY: ..."
+  "error": "Failed to open PTY: ...",
+  "code": "pty_open_failed"
 }
 ```
 
@@ -179,13 +186,15 @@ Resizes the PTY dimensions for an active terminal session.
 
 ```json
 {
-  "error": "Session not found"
+  "error": "Session not found",
+  "code": "not_found"
 }
 ```
 
 ```json
 {
-  "error": "Failed to resize: ..."
+  "error": "Failed to resize: ...",
+  "code": "resize_failed"
 }
 ```
 
@@ -222,7 +231,8 @@ Kills the child process of an active terminal session and cleans up the scrollba
 
 ```json
 {
-  "error": "Failed to terminate terminal {pid}: ..."
+  "error": "Failed to terminate terminal {pid}: ...",
+  "code": "termination_failed"
 }
 ```
 
