@@ -85,7 +85,6 @@ impl LspFrameDecoder {
                             return Err(
                                 "LSP frame contains duplicate Content-Length headers".to_string(),
                             );
-                            );
                         }
                         let parsed = value
                             .trim()
