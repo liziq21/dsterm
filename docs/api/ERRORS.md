@@ -67,6 +67,16 @@ Each WebSocket protocol must define:
 - Whether the connection is closed after an error and the close-code policy.
 - Whether a client may retry, reconnect, or must create a new session.
 
+## Currently migrated routes
+
+- `POST /lsp/start`, `POST /lsp/reconnect`, and `POST /lsp/kill` return
+  stable route-specific `code` values while preserving the string-valued
+  `error` field.
+- `/fs/*` routes use the generic stable code derived from their HTTP status
+  while preserving the string-valued `error` field.
+
+Other routes retain their existing response shapes until migrated and tested.
+
 ## Migration strategy
 
 Error normalization is incremental and route-local:
