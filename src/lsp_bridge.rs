@@ -147,6 +147,12 @@ struct IdRequest {
     id: String,
 }
 
+#[derive(Deserialize, Default)]
+struct KillRequest {
+    id: Option<String>,
+    all: Option<bool>,
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
@@ -406,22 +412,35 @@ async fn reconnect_handler(
 
 async fn kill_handler(
     State(registry): State<LspRegistry>,
-    body: Option<Json<IdRequest>>,
+    body: Option<Json<KillRequest>>,
 ) -> impl IntoResponse {
-    let Some(Json(req)) = body else {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "must provide id"})));
-    };
-    let session = registry.write().await.remove(&req.id);
-    if let Some(session) = session {
-        process_bridge::kill_session(
-            &session.process,
+    let req = body.map(|Json(body)| body).unwrap_or_default();
+    if req.id.is_none() && req.all != Some(true) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "must provide id or all:true"})),
+        );
+    }
+    let killed = if let Some(id) = req.id {
+        let session = registry.write().await.remove(&id);
+        if let Some(session) = session {
+            process_bridge::kill_session(
+                &session.process,
+                crate::terminal::get_config().bridges.kill_timeout_secs,
+            )
+            .await;
+            vec![id]
+        } else {
+            Vec::new()
+        }
+    } else {
+        kill_all(
+            &registry,
             crate::terminal::get_config().bridges.kill_timeout_secs,
         )
-        .await;
-        (StatusCode::OK, Json(serde_json::json!({"killed": [req.id]})))
-    } else {
-        (StatusCode::OK, Json(serde_json::json!({"killed": []})))
-    }
+        .await
+    };
+    (StatusCode::OK, Json(serde_json::json!({"killed": killed})))
 }
 
 async fn websocket_handler(
