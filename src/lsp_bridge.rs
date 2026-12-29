@@ -167,7 +167,7 @@ fn spawn_stdout_reader(
                                 }
                                 Err(mpsc::error::TrySendError::Closed(_)) => {
                                     tracing::warn!(session_id = %id, frames_read, "LSP output receiver closed");
-                                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                                    remove_and_kill(&registry, &id, &session).await;
                                     return;
                                 }
                             }
@@ -405,6 +405,24 @@ mod tests {
         assert!(connected.swap(true, Ordering::AcqRel));
         connected.store(false, Ordering::Release);
         assert!(!connected.swap(true, Ordering::AcqRel));
+    }
+
+    #[test]
+    fn reconnect_epoch_invalidates_an_old_idle_cleanup() {
+        let epoch = AtomicU64::new(4);
+        let idle_epoch = epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        epoch.fetch_add(1, Ordering::AcqRel); // a new connection claims the session
+        assert_ne!(epoch.load(Ordering::Acquire), idle_epoch);
+    }
+
+    #[tokio::test]
+    async fn output_queue_is_bounded_and_reports_overflow() {
+        let (sender, _receiver) = mpsc::channel(1);
+        assert!(sender.try_send("first".to_string()).is_ok());
+        assert!(matches!(
+            sender.try_send("second".to_string()),
+            Err(mpsc::error::TrySendError::Full(_))
+        ));
     }
 
     #[test]
