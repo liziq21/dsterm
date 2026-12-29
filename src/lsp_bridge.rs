@@ -106,7 +106,7 @@ async fn start_handler(
 
     let stdout = process.stdout.lock().await.take();
     let Some(stdout) = stdout else {
-        process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+        process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": "LSP stdout unavailable", "id": req.id})));
     };
 
@@ -131,14 +131,14 @@ async fn start_handler(
         }
         sessions.insert(req.id.clone(), session);
     }
-    spawn_stdout_reader(stdout, sender, process, req.id.clone());
+    spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone());
     (StatusCode::OK, Json(session_response(&req.id)))
 }
 
 fn spawn_stdout_reader(
     mut stdout: ChildStdout,
     sender: mpsc::Sender<String>,
-    process: Arc<ProcessSession>,
+    session: Arc<LspSession>,
     id: String,
 ) {
     task::spawn(async move {
@@ -155,6 +155,7 @@ fn spawn_stdout_reader(
                     Ok(frames) => {
                         for frame in frames {
                             frames_read += 1;
+                            session.frames_read.fetch_add(1, Ordering::Relaxed);
                             match sender.try_send(frame) {
                                 Ok(()) => {}
                                 Err(mpsc::error::TrySendError::Full(_)) => {
