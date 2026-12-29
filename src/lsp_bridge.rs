@@ -601,7 +601,8 @@ async fn lsp_pump(
             process_bridge::kill_session(
                 &session.process,
                 crate::terminal::get_config().bridges.kill_timeout_secs,
-            ).await;
+            )
+            .await;
         }
         return;
     }
