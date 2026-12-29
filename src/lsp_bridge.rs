@@ -401,7 +401,10 @@ async fn reconnect_handler(
     Json(req): Json<IdRequest>,
 ) -> impl IntoResponse {
     if !valid_id(&req.id) {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "invalid session id"})),
+        );
     }
     {
         let sessions = registry.read().await;
