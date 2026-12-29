@@ -1,3 +1,4 @@
+mod api_error;
 mod agent_bridge;
 mod ai;
 mod ai_bridge;
