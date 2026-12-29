@@ -68,7 +68,7 @@ fn init_loopback_token(configured: Option<String>) {
 pub const AUTH_HEADER: &str = "X-Dsterm-Loopback";
 
 /// Wire protocol level of the DSTerm HTTP control plane (the
-/// `GET /status` handshake, FIXLIST #79). Bump only when a paired dds
+/// `GET /status` handshake, FIXLIST #79). Bump only when a supported client
 /// must change behaviour: additive `/status` fields do NOT bump it —
 /// old clients ignore unknown keys, new clients read a missing
 /// `protocol_version` as "pre-handshake dsterm" and fall back
@@ -645,7 +645,7 @@ pub fn status_capabilities() -> Vec<&'static str> {
 /// The `GET /status` body (FIXLIST #79 handshake, formalised by #100).
 /// `home` stays behind the loopback/token gate — a LAN peer may learn the
 /// handshake without learning the user's home path. `protocol_version` and
-/// `min_client_protocol` are STRINGS on the wire: shipped dds builds read
+/// `min_client_protocol` are STRINGS on the wire: existing clients read
 /// them with `as String?` and a numeric value would throw there. Shape is
 /// pinned by `contracts/status_contract.json`.
 pub fn status_body(home: Option<&str>) -> serde_json::Value {
@@ -770,7 +770,7 @@ mod auth_tests {
 }
 
 /// The shared `/status` handshake shape (FIXLIST #79), pinned against
-/// `contracts/status_contract.json` — the same golden dds feeds through
+/// `contracts/status_contract.json` — the same golden contract is consumed by independent client tests
 /// `DstermDiscoveryInfo.fromJson` in its own suite. If a field here
 /// drifts, one side or the other fails before a release ships.
 #[cfg(test)]
