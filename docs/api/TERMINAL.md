@@ -82,18 +82,18 @@ The server streams PTY output as raw binary data. Output is **coalesced** to red
 
 #### Reconnect / Scrollback Replay
 
-When a new WebSocket connects to an existing terminal session, the server:
+When a new WebSocket connects to an existing terminal session, the server reads
+the configured scrollback tail and, when it is non-empty, sends it as one
+binary message before entering the live-output loop. The client should clear
+its display before connecting.
 
-1. **Sends the scrollback tail** as a single binary message (up to 256 KB of recent PTY output). The client should clear its display before connecting.
-2. **Sends** a JSON replay-complete signal (at application level):
+There is **no replay-complete control message or delimiter** in the current
+protocol. In particular, the server does not send a `replay_complete` text
+frame. Clients must not wait for such a frame. Because the replay data and
+live PTY output both use binary frames, clients cannot reliably identify the
+exact replay/live boundary from the WebSocket protocol alone.
 
-   ```json
-   {"type": "replay_complete"}
-   ```
-
-> Note: the source currently does not emit this JSON — scrollback is sent as raw binary with no delimiter. Check server version for exact behavior.
-
-After replay, live PTY output streaming begins.
+After the initial replay send attempt, live PTY output streaming begins.
 
 #### Command Exit (Shell Integration)
 
