@@ -131,7 +131,7 @@ async fn start_handler(
         }
         sessions.insert(req.id.clone(), session);
     }
-    spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone());
+    spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone(), registry.clone());
     (StatusCode::OK, Json(session_response(&req.id)))
 }
 
@@ -140,6 +140,7 @@ fn spawn_stdout_reader(
     sender: mpsc::Sender<String>,
     session: Arc<LspSession>,
     id: String,
+    registry: LspRegistry,
 ) {
     task::spawn(async move {
         let mut decoder = FrameDecoder::new();
@@ -161,7 +162,7 @@ fn spawn_stdout_reader(
                                 Err(mpsc::error::TrySendError::Full(_)) => {
                                     tracing::error!(session_id = %id, frames_read, queue_capacity = OUTPUT_QUEUE_CAPACITY,
                                         "LSP output queue overflow; terminating session to avoid silent protocol loss");
-                                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                                    remove_and_kill(&registry, &id, &session).await;
                                     return;
                                 }
                                 Err(mpsc::error::TrySendError::Closed(_)) => {
@@ -174,18 +175,37 @@ fn spawn_stdout_reader(
                     }
                     Err(error) => {
                         tracing::error!(session_id = %id, error = %error, "invalid LSP frame from child; terminating session");
-                        process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                        remove_and_kill(&registry, &id, &session).await;
                         return;
                     }
                 },
                 Err(error) => {
                     tracing::error!(session_id = %id, error = %error, "failed reading LSP process stdout");
-                    process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+                    remove_and_kill(&registry, &id, &session).await;
                     return;
                 }
             }
         }
+        remove_and_kill(&registry, &id, &session).await;
     });
+}
+
+async fn remove_and_kill(registry: &LspRegistry, id: &str, session: &Arc<LspSession>) {
+    let removed = {
+        let mut sessions = registry.write().await;
+        if sessions.get(id).is_some_and(|current| Arc::ptr_eq(current, session)) {
+            sessions.remove(id);
+            true
+        } else {
+            false
+        }
+    };
+    if removed {
+        process_bridge::kill_session(
+            &session.process,
+            crate::terminal::get_config().bridges.kill_timeout_secs,
+        ).await;
+    }
 }
 
 async fn reconnect_handler(
