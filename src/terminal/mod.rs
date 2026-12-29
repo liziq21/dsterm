@@ -826,20 +826,64 @@ mod status_contract_tests {
             }
         }
 
+        let advertised = body["capabilities"]
+            .as_array()
+            .expect("capabilities must be an array");
         for wanted in contract["contains"]["capabilities"]
             .as_array()
             .expect("contains.capabilities must be an array")
         {
             let wanted = wanted.as_str().expect("capability must be a string");
             assert!(
-                body["capabilities"]
-                    .as_array()
-                    .expect("capabilities must be an array")
-                    .iter()
-                    .any(|cap| cap == wanted),
+                advertised.iter().any(|cap| cap == wanted),
                 "capabilities must contain {wanted}"
             );
         }
+
+        // The catalogue is the public vocabulary for coarse discovery.
+        // Keep it exhaustive so clients never have to guess what a string
+        // means, and ensure feature-gated capabilities match this build.
+        let catalogue = &contract["capability_catalog"];
+        let always = catalogue["always"]
+            .as_array()
+            .expect("capability_catalog.always must be an array");
+        let feature_gated = catalogue["feature_gated"]
+            .as_object()
+            .expect("capability_catalog.feature_gated must be an object");
+        let known: std::collections::HashSet<&str> = always
+            .iter()
+            .chain(feature_gated.keys().map(|key| &serde_json::Value::String(key.clone())))
+            .map(|value| value.as_str().expect("capability names must be strings"))
+            .collect();
+
+        let advertised_names: Vec<&str> = advertised
+            .iter()
+            .map(|value| value.as_str().expect("capabilities must be strings"))
+            .collect();
+        let unique: std::collections::HashSet<&str> =
+            advertised_names.iter().copied().collect();
+        assert_eq!(
+            unique.len(),
+            advertised_names.len(),
+            "capability names must not be duplicated"
+        );
+        for capability in &advertised_names {
+            assert!(
+                known.contains(capability),
+                "advertised capability {capability} is missing from the contract catalogue"
+            );
+        }
+        for capability in always {
+            let capability = capability.as_str().expect("capability must be a string");
+            assert!(
+                advertised_names.contains(&capability),
+                "always-available capability {capability} is missing"
+            );
+        }
+        #[cfg(feature = "zim")]
+        assert!(advertised_names.contains(&"zim"));
+        #[cfg(not(feature = "zim"))]
+        assert!(!advertised_names.contains(&"zim"));
 
         assert_eq!(body["status"], "OK");
         assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
