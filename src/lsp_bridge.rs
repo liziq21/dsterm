@@ -391,6 +391,10 @@ async fn reconnect_handler(
             Json(serde_json::json!({"error": "session already connected", "id": req.id})),
         );
     }
+    // A reconnect request is an active claim attempt. Extend the idle lease
+    // while the client obtains a fresh ticket and completes the WS handshake.
+    let epoch = session.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+    schedule_idle_cleanup(req.id.clone(), registry.clone(), session, epoch);
     (StatusCode::OK, Json(session_response(&req.id)))
 }
 
