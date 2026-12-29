@@ -403,9 +403,9 @@ async fn reconnect_handler(
     if !valid_id(&req.id) {
         return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
     }
-    let session = {
+    {
         let sessions = registry.read().await;
-        let Some(session) = sessions.get(&req.id).cloned() else {
+        let Some(session) = sessions.get(&req.id) else {
             return (
                 StatusCode::NOT_FOUND,
                 Json(serde_json::json!({"error": "session not found", "id": req.id})),
@@ -417,8 +417,7 @@ async fn reconnect_handler(
                 Json(serde_json::json!({"error": "session already connected", "id": req.id})),
             );
         }
-        session
-    };
+    }
     // Issuing a one-time ticket is not a successful reconnect. Do not renew
     // the idle lease here: a client retry loop could otherwise keep a dead
     // process alive forever without ever completing the WebSocket handshake.
@@ -511,7 +510,7 @@ async fn websocket_handler(
         }
     });
 
-    ws.on_upgrade(move |socket| {
+    ws.on_upgrade(move |socket| async move {
         // A delayed upgrade must not revive a session already reaped by the
         // handshake timeout. The atomic epoch check races safely with the
         // timeout task's invalidation above.
@@ -520,7 +519,7 @@ async fn websocket_handler(
             return;
         }
         session.epoch.fetch_add(1, Ordering::AcqRel);
-        lsp_pump(socket, id, registry, session, receiver)
+        lsp_pump(socket, id, registry, session, receiver).await;
     })
 }
 
