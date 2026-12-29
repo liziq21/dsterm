@@ -549,7 +549,10 @@ mod tests {
         let mut decoder = LspFrameDecoder::new();
         let wire = b"Content-Length: 2\r\n\r\n{}Content-Length: 2\r\n\r\n[]";
         assert!(decoder.feed(&wire[..12]).unwrap().is_empty());
-        assert_eq!(decoder.feed(&wire[12..]).unwrap(), vec!["{}", "[]"]);
+        assert_eq!(
+            decoder.feed(&wire[12..]).unwrap(),
+            vec!["{}".to_string(), "[]".to_string()]
+        );
     }
 
     #[test]
