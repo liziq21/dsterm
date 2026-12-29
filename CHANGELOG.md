@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Do not renew the LSP reconnect idle lease when merely issuing a one-time WebSocket ticket. A failed reconnect loop can no longer keep a detached Dart Analysis Server process alive indefinitely; the lease is cancelled only after the WebSocket handler successfully claims the session.
 - Restore the idle cleanup timer if an exclusive WebSocket claim cannot obtain the session output receiver.
+- Reap WebSocket connection reservations that never complete the upgrade handshake, and reject late upgrades after their reservation expires.
 
 ## [1.13.1] - 2026-10-07
 
