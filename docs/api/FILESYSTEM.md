@@ -53,6 +53,36 @@ root (HTTP 400). Response: `{ "success": true }`.
 
 Body: `{ "from": "old.txt", "to": "new.txt" }`. Response: `{ "success": true }`.
 
+## GET /fs/list?path=<relative>
+
+Lists the immediate entries in a directory. The requested path is resolved
+inside `workspace_root`.
+
+Response:
+
+```json
+{
+  "path": "src",
+  "entries": [
+    {
+      "name": "main.rs",
+      "is_dir": false,
+      "is_file": true,
+      "size": 4096,
+      "modified": 1720000000
+    }
+  ]
+}
+```
+
+## GET /fs/root
+
+Returns the configured workspace root:
+
+```json
+{ "path": "/home/user/project", "name": "project" }
+```
+
 ## GET /fs/stat?path=<relative>
 
 Response:
