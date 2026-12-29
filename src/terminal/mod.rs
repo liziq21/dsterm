@@ -67,7 +67,7 @@ fn init_loopback_token(configured: Option<String>) {
 /// Header every authenticated client must present.
 pub const AUTH_HEADER: &str = "X-Dsterm-Loopback";
 
-/// Wire protocol level of the dds<->dsterm HTTP control plane (the
+/// Wire protocol level of the DSTerm HTTP control plane (the
 /// `GET /status` handshake, FIXLIST #79). Bump only when a paired dds
 /// must change behaviour: additive `/status` fields do NOT bump it —
 /// old clients ignore unknown keys, new clients read a missing
@@ -75,7 +75,7 @@ pub const AUTH_HEADER: &str = "X-Dsterm-Loopback";
 /// gracefully instead of failing the liveness probe.
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Oldest dds protocol this build still serves.
+/// Oldest client protocol this build still serves.
 ///
 /// Equal to [PROTOCOL_VERSION] while every supported client is up to date.
 /// When a breaking change lands, bump [PROTOCOL_VERSION], raise this to the
@@ -428,8 +428,8 @@ pub async fn start_server(
             .allow_headers(Any)
     };
 
-    /// `GET /status`: liveness + the dds handshake; the absolute home path
-    /// stays private. Every dds flow that needs `home` (workspaceRoot for
+    /// `GET /status`: liveness + the client handshake; the absolute home path
+    /// stays private. Every client flow that needs `home` (workspaceRoot for
     /// the sidecars, VM/PRoot guest discovery) originates from a loopback
     /// connection or a remote caller presenting the shared token. An
     /// unauthenticated LAN peer running against an `-i` binding gets the
@@ -446,7 +446,7 @@ pub async fn start_server(
             .get(AUTH_HEADER)
             .and_then(|value| value.to_str().ok());
         let authenticated = token_accepted(true, presented, loopback_token());
-        // Handshake (FIXLIST #79): dds announces its version and protocol
+        // Handshake: clients may announce their version and protocol
         // so server logs show who paired with this build. Unknown or
         // future values are logged, never rejected — the same fail-open
         // posture every unknown field here already has.
@@ -454,7 +454,7 @@ pub async fn start_server(
             .get("x-ds-version")
             .and_then(|value| value.to_str().ok())
         {
-            tracing::info!(client_version, "dds handshake");
+            tracing::info!(client_version, "client handshake");
         }
         if let Some(client_protocol) = headers
             .get("x-ds-protocol")
@@ -464,15 +464,15 @@ pub async fn start_server(
                 Ok(spoken) if spoken > PROTOCOL_VERSION => tracing::warn!(
                     client_protocol = spoken,
                     server_protocol = PROTOCOL_VERSION,
-                    "dds speaks a newer protocol than this dsterm; update dsterm"
+                    "client speaks a newer protocol than this DSTerm; update DSTerm"
                 ),
                 Ok(spoken) if spoken < MIN_CLIENT_PROTOCOL => tracing::warn!(
                     client_protocol = spoken,
                     min_client_protocol = MIN_CLIENT_PROTOCOL,
-                    "dds is older than this dsterm supports; update the app"
+                    "client is older than this DSTerm supports; update the client"
                 ),
-                Ok(spoken) => tracing::debug!(client_protocol = spoken, "dds protocol"),
-                Err(_) => tracing::debug!(client_protocol, "unparseable dds protocol"),
+                Ok(spoken) => tracing::debug!(client_protocol = spoken, "client protocol"),
+                Err(_) => tracing::debug!(client_protocol, "unparseable client protocol"),
             }
         }
         let home = (addr.ip().is_loopback() || authenticated).then(|| get_config().home.as_str());
