@@ -146,7 +146,7 @@ async fn start_handler(
                 Json(serde_json::json!({"error": "session exists", "id": req.id})),
             );
         }
-        sessions.insert(req.id.clone(), session);
+        sessions.insert(req.id.clone(), session.clone());
     }
     spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone(), registry.clone());
     (StatusCode::OK, Json(session_response(&req.id)))
