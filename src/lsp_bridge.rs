@@ -444,7 +444,7 @@ async fn lsp_pump(
     let pending = session.pending_output.lock().await.take();
     if let Some(frame) = pending {
         let frame_bytes = frame.len();
-        if ws_send.send(Message::Text(frame.into())).await.is_err() {
+        if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
             *session.pending_output.lock().await = Some(frame);
             tracing::warn!(session_id = %id, "retaining an unsent LSP frame for the next WebSocket connection");
         } else {
@@ -455,9 +455,6 @@ async fn lsp_pump(
     }
 
     loop {
-        if session.pending_output.lock().await.is_some() {
-            break;
-        }
         tokio::select! {
             incoming = ws_recv.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
