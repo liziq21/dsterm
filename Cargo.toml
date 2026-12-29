@@ -1,6 +1,6 @@
 [package]
 name = "dsterm"
-version = "1.13.2"
+version = "1.13.3"
 edition = "2021"
 description = "A local development runtime providing PTY, command execution, and authenticated LSP bridges for Termux and desktop IDEs."
 repository = "https://github.com/liziq21/dsterm"
