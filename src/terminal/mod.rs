@@ -850,11 +850,11 @@ mod status_contract_tests {
         let feature_gated = catalogue["feature_gated"]
             .as_object()
             .expect("capability_catalog.feature_gated must be an object");
-        let known: std::collections::HashSet<&str> = always
+        let mut known: std::collections::HashSet<&str> = always
             .iter()
-            .chain(feature_gated.keys().map(|key| &serde_json::Value::String(key.clone())))
             .map(|value| value.as_str().expect("capability names must be strings"))
             .collect();
+        known.extend(feature_gated.keys().map(String::as_str));
 
         let advertised_names: Vec<&str> = advertised
             .iter()
