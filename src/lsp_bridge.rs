@@ -232,7 +232,11 @@ async fn start_handler(
         .await;
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
-            lsp_error("lsp_stdout_unavailable", "LSP stdout unavailable", Some(&req.id)),
+            lsp_error(
+                "lsp_stdout_unavailable",
+                "LSP stdout unavailable",
+                Some(&req.id),
+            ),
         );
     };
 
@@ -431,7 +435,11 @@ async fn reconnect_handler(
         if session.connected.load(Ordering::Acquire) {
             return (
                 StatusCode::CONFLICT,
-                lsp_error("session_already_connected", "session already connected", Some(&req.id)),
+                lsp_error(
+                    "session_already_connected",
+                    "session already connected",
+                    Some(&req.id),
+                ),
             );
         }
     }

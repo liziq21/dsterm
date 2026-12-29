@@ -1,7 +1,7 @@
-mod api_error;
 mod agent_bridge;
 mod ai;
 mod ai_bridge;
+mod api_error;
 mod assets;
 mod config;
 mod dap_bridge;

@@ -44,7 +44,6 @@ pub struct RenameRequest {
     to: String,
 }
 
-
 /// Windows `canonicalize()` returns extended-length (`\\?\`)
 /// verbatim paths, which the OS treats literally (no `.`/`..`
 /// normalization). Strip the prefix so downstream joins,

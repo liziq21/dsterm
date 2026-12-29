@@ -622,8 +622,12 @@ pub async fn create_terminal_ticket(
     if !sessions.contains_key(&pid) {
         return (
             axum::http::StatusCode::NOT_FOUND,
-            Json(ErrorResponse::new("not_found", "Terminal session not found")),
-        ).into_response();
+            Json(ErrorResponse::new(
+                "not_found",
+                "Terminal session not found",
+            )),
+        )
+            .into_response();
     }
     let ticket = crate::terminal_ticket::issue(pid);
     Json(serde_json::json!({ "ticket": ticket, "expires_in": 30 })).into_response()
@@ -1019,8 +1023,7 @@ pub async fn terminate_terminal(
         }
     } else {
         tracing::error!("Failed to terminate terminal {}: session not found", pid);
-        Json(ErrorResponse::new("not_found", "Session not found"))
-        .into_response()
+        Json(ErrorResponse::new("not_found", "Session not found")).into_response()
     }
 }
 

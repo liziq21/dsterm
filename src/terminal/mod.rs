@@ -209,10 +209,18 @@ pub async fn require_loopback_token(
                             Ok(pid) => crate::terminal_ticket::consume(pid, &ticket),
                             Err(_) => false,
                         }
-                    } else { false }
-                } else { false }
-            } else { false }
-        } else { false };
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         if !header_authenticated && !ticket_authenticated {
             return (
                 axum::http::StatusCode::UNAUTHORIZED,
@@ -865,8 +873,7 @@ mod status_contract_tests {
             .iter()
             .map(|value| value.as_str().expect("capabilities must be strings"))
             .collect();
-        let unique: std::collections::HashSet<&str> =
-            advertised_names.iter().copied().collect();
+        let unique: std::collections::HashSet<&str> = advertised_names.iter().copied().collect();
         assert_eq!(
             unique.len(),
             advertised_names.len(),
