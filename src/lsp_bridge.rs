@@ -84,7 +84,10 @@ async fn start_handler(
         return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
     }
     if registry.read().await.contains_key(&req.id) {
-        return (StatusCode::CONFLICT, Json(serde_json::json!({"error": "session exists", "id": req.id})));
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "session exists", "id": req.id})),
+        );
     }
 
     let process = match process_bridge::spawn_process(&SpawnConfig {
@@ -106,8 +109,15 @@ async fn start_handler(
 
     let stdout = process.stdout.lock().await.take();
     let Some(stdout) = stdout else {
-        process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": "LSP stdout unavailable", "id": req.id})));
+        process_bridge::kill_session(
+            &process,
+            crate::terminal::get_config().bridges.kill_timeout_secs,
+        )
+        .await;
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "LSP stdout unavailable", "id": req.id})),
+        );
     };
 
     let (sender, receiver) = mpsc::channel(OUTPUT_QUEUE_CAPACITY);
@@ -126,8 +136,15 @@ async fn start_handler(
         let mut sessions = registry.write().await;
         if sessions.contains_key(&req.id) {
             drop(sessions);
-            process_bridge::kill_session(&process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
-            return (StatusCode::CONFLICT, Json(serde_json::json!({"error": "session exists", "id": req.id})));
+            process_bridge::kill_session(
+                &process,
+                crate::terminal::get_config().bridges.kill_timeout_secs,
+            )
+            .await;
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({"error": "session exists", "id": req.id})),
+            );
         }
         sessions.insert(req.id.clone(), session);
     }
@@ -160,13 +177,21 @@ fn spawn_stdout_reader(
                             match sender.try_send(frame) {
                                 Ok(()) => {}
                                 Err(mpsc::error::TrySendError::Full(_)) => {
-                                    tracing::error!(session_id = %id, frames_read, queue_capacity = OUTPUT_QUEUE_CAPACITY,
-                                        "LSP output queue overflow; terminating session to avoid silent protocol loss");
+                                    tracing::error!(
+                                        session_id = %id,
+                                        frames_read,
+                                        queue_capacity = OUTPUT_QUEUE_CAPACITY,
+                                        "LSP output queue overflow; terminating session to avoid silent protocol loss"
+                                    );
                                     remove_and_kill(&registry, &id, &session).await;
                                     return;
                                 }
                                 Err(mpsc::error::TrySendError::Closed(_)) => {
-                                    tracing::warn!(session_id = %id, frames_read, "LSP output receiver closed");
+                                    tracing::warn!(
+                                        session_id = %id,
+                                        frames_read,
+                                        "LSP output receiver closed"
+                                    );
                                     remove_and_kill(&registry, &id, &session).await;
                                     return;
                                 }
@@ -174,13 +199,21 @@ fn spawn_stdout_reader(
                         }
                     }
                     Err(error) => {
-                        tracing::error!(session_id = %id, error = %error, "invalid LSP frame from child; terminating session");
+                        tracing::error!(
+                            session_id = %id,
+                            error = %error,
+                            "invalid LSP frame from child; terminating session"
+                        );
                         remove_and_kill(&registry, &id, &session).await;
                         return;
                     }
                 },
                 Err(error) => {
-                    tracing::error!(session_id = %id, error = %error, "failed reading LSP process stdout");
+                    tracing::error!(
+                        session_id = %id,
+                        error = %error,
+                        "failed reading LSP process stdout"
+                    );
                     remove_and_kill(&registry, &id, &session).await;
                     return;
                 }
@@ -216,10 +249,16 @@ async fn reconnect_handler(
         return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "invalid session id"})));
     }
     let Some(session) = registry.read().await.get(&req.id).cloned() else {
-        return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "session not found", "id": req.id})));
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "session not found", "id": req.id})),
+        );
     };
     if session.connected.load(Ordering::Acquire) {
-        return (StatusCode::CONFLICT, Json(serde_json::json!({"error": "session already connected", "id": req.id})));
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "session already connected", "id": req.id})),
+        );
     }
     (StatusCode::OK, Json(session_response(&req.id)))
 }
@@ -233,7 +272,11 @@ async fn kill_handler(
     };
     let session = registry.write().await.remove(&req.id);
     if let Some(session) = session {
-        process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+        process_bridge::kill_session(
+            &session.process,
+            crate::terminal::get_config().bridges.kill_timeout_secs,
+        )
+        .await;
         (StatusCode::OK, Json(serde_json::json!({"killed": [req.id]})))
     } else {
         (StatusCode::OK, Json(serde_json::json!({"killed": []})))
@@ -251,7 +294,11 @@ async fn websocket_handler(
             return (StatusCode::NOT_FOUND, "session not found").into_response();
         };
         if session.connected.swap(true, Ordering::AcqRel) {
-            return (StatusCode::CONFLICT, "session already has an active WebSocket").into_response();
+            return (
+                StatusCode::CONFLICT,
+                "session already has an active WebSocket",
+            )
+                .into_response();
         }
         session.epoch.fetch_add(1, Ordering::AcqRel);
         session.connections.fetch_add(1, Ordering::Relaxed);
@@ -284,7 +331,9 @@ async fn lsp_pump(
                     session.frames_received.fetch_add(1, Ordering::Relaxed);
                     let frame = encode_frame(&text);
                     let mut stdin = session.process.stdin.lock().await;
-                    if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() { break; }
+                    if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
+                        break;
+                    }
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     if let Ok(text) = std::str::from_utf8(&bytes) {
@@ -292,7 +341,9 @@ async fn lsp_pump(
                         session.frames_received.fetch_add(1, Ordering::Relaxed);
                         let frame = encode_frame(text);
                         let mut stdin = session.process.stdin.lock().await;
-                        if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() { break; }
+                        if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
+                            break;
+                        }
                     }
                 }
                 Some(Ok(Message::Ping(payload))) => {
@@ -359,7 +410,11 @@ fn schedule_idle_cleanup(id: String, registry: LspRegistry, session: Arc<LspSess
             let mut sessions = registry.write().await;
             let still_idle = !session.connected.load(Ordering::Acquire)
                 && session.epoch.load(Ordering::Acquire) == epoch;
-            if still_idle && sessions.get(&id).is_some_and(|current| Arc::ptr_eq(current, &session)) {
+            if still_idle
+                && sessions
+                    .get(&id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &session))
+            {
                 sessions.remove(&id);
                 true
             } else {
@@ -367,8 +422,16 @@ fn schedule_idle_cleanup(id: String, registry: LspRegistry, session: Arc<LspSess
             }
         };
         if removed {
-            tracing::info!(session_id = %id, grace_seconds = RECONNECT_GRACE.as_secs(), "reaping idle LSP session");
-            process_bridge::kill_session(&session.process, crate::terminal::get_config().bridges.kill_timeout_secs).await;
+            tracing::info!(
+                session_id = %id,
+                grace_seconds = RECONNECT_GRACE.as_secs(),
+                "reaping idle LSP session"
+            );
+            process_bridge::kill_session(
+                &session.process,
+                crate::terminal::get_config().bridges.kill_timeout_secs,
+            )
+            .await;
         }
     });
 }
