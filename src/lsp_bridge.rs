@@ -62,7 +62,11 @@ impl LspFrameDecoder {
                 continue;
             }
 
-            let Some(header_end) = self.buffer.windows(4).position(|window| window == b"\r\n\r\n") else {
+            let Some(header_end) = self
+                .buffer
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+            else {
                 if self.buffer.len() > MAX_LSP_HEADER_BYTES {
                     return Err("LSP frame header exceeds the configured limit".to_string());
                 }
@@ -79,7 +83,8 @@ impl LspFrameDecoder {
                     if name.trim().eq_ignore_ascii_case("content-length") {
                         if content_length.is_some() {
                             return Err(
-                                "LSP frame contains duplicate Content-Length headers".to_string()
+                                "LSP frame contains duplicate Content-Length headers".to_string(),
+                            );
                             );
                         }
                         let parsed = value
