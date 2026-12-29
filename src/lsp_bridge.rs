@@ -445,9 +445,11 @@ async fn lsp_pump(
             },
             frame = output.recv() => match frame {
                 Some(frame) => {
+                    if ws_send.send(Message::Text(frame.into())).await.is_err() {
+                        break;
+                    }
                     frames_forwarded += 1;
                     session.frames_forwarded.fetch_add(1, Ordering::Relaxed);
-                    if ws_send.send(Message::Text(frame.into())).await.is_err() { break; }
                 }
                 None => {
                     process_ended = true;
