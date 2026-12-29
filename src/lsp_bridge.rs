@@ -115,6 +115,8 @@ pub struct LspSession {
     connected: AtomicBool,
     epoch: AtomicU64,
     frames_read: AtomicU64,
+    frames_queued: AtomicU64,
+    frames_dropped: AtomicU64,
     frames_forwarded: AtomicU64,
     frames_received: AtomicU64,
     connections: AtomicU64,
@@ -210,6 +212,8 @@ async fn start_handler(
         connected: AtomicBool::new(false),
         epoch: AtomicU64::new(0),
         frames_read: AtomicU64::new(0),
+        frames_queued: AtomicU64::new(0),
+        frames_dropped: AtomicU64::new(0),
         frames_forwarded: AtomicU64::new(0),
         frames_received: AtomicU64::new(0),
         connections: AtomicU64::new(0),
@@ -258,8 +262,11 @@ fn spawn_stdout_reader(
                             frames_read += 1;
                             session.frames_read.fetch_add(1, Ordering::Relaxed);
                             match sender.try_send(frame) {
-                                Ok(()) => {}
+                                Ok(()) => {
+                                    session.frames_queued.fetch_add(1, Ordering::Relaxed);
+                                }
                                 Err(mpsc::error::TrySendError::Full(_)) => {
+                                    session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::error!(
                                         session_id = %id,
                                         frames_read,
@@ -270,6 +277,7 @@ fn spawn_stdout_reader(
                                     return;
                                 }
                                 Err(mpsc::error::TrySendError::Closed(_)) => {
+                                    session.frames_dropped.fetch_add(1, Ordering::Relaxed);
                                     tracing::warn!(
                                         session_id = %id,
                                         frames_read,
@@ -410,23 +418,23 @@ async fn lsp_pump(
         tokio::select! {
             incoming = ws_recv.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
-                    frames_received += 1;
-                    session.frames_received.fetch_add(1, Ordering::Relaxed);
                     let frame = encode_frame(&text);
                     let mut stdin = session.process.stdin.lock().await;
                     if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
                         break;
                     }
+                    frames_received += 1;
+                    session.frames_received.fetch_add(1, Ordering::Relaxed);
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     if let Ok(text) = std::str::from_utf8(&bytes) {
-                        frames_received += 1;
-                        session.frames_received.fetch_add(1, Ordering::Relaxed);
                         let frame = encode_frame(text);
                         let mut stdin = session.process.stdin.lock().await;
                         if stdin.write_all(&frame).await.is_err() || stdin.flush().await.is_err() {
                             break;
                         }
+                        frames_received += 1;
+                        session.frames_received.fetch_add(1, Ordering::Relaxed);
                     }
                 }
                 Some(Ok(Message::Ping(payload))) => {
@@ -474,6 +482,8 @@ async fn lsp_pump(
         connection_number = session.connections.load(Ordering::Relaxed),
         disconnect_count = session.disconnects.load(Ordering::Relaxed),
         frames_read_total = session.frames_read.load(Ordering::Relaxed),
+        frames_queued_total = session.frames_queued.load(Ordering::Relaxed),
+        frames_dropped_total = session.frames_dropped.load(Ordering::Relaxed),
         frames_forwarded_total = session.frames_forwarded.load(Ordering::Relaxed),
         frames_received_total = session.frames_received.load(Ordering::Relaxed),
         connection_frames_received = frames_received,
