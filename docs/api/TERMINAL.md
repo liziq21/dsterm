@@ -276,10 +276,18 @@ const res = await fetch('http://localhost:8767/terminals', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ cols: 80, rows: 24 })
 });
-const pid = await res.text();
+const pid = (await res.text()).trim();
 
-// 2. Connect WebSocket
-const ws = new WebSocket(`ws://localhost:8767/terminals/${pid}`);
+// If DSTerm was started with --token, include the X-Dsterm-Loopback
+// header in both HTTP requests below. Never put that long-lived token
+// in the WebSocket URL.
+const ticketRes = await fetch(`http://localhost:8767/terminals/${pid}/ticket`, {
+  method: 'POST'
+});
+const { ticket } = await ticketRes.json();
+
+// 2. Connect WebSocket using the short-lived, PID-bound ticket
+const ws = new WebSocket(`ws://localhost:8767/terminals/${pid}?ticket=${encodeURIComponent(ticket)}`);
 ws.binaryType = 'arraybuffer';
 
 ws.onmessage = (event) => {
@@ -336,11 +344,15 @@ import websocket
 # Create
 res = requests.post('http://localhost:8767/terminals',
     json={'cols': 80, 'rows': 24})
-pid = res.text
+pid = res.text.strip()
 
-# Connect
+# When --token is enabled, pass headers={'X-Dsterm-Loopback': token}
+# to both HTTP requests; do not put the long-lived token in the WS URL.
+ticket = requests.post(f'http://localhost:8767/terminals/{pid}/ticket').json()['ticket']
+
+# Connect with the short-lived, PID-bound ticket
 ws = websocket.WebSocket()
-ws.connect(f'ws://localhost:8767/terminals/{pid}')
+ws.connect(f'ws://localhost:8767/terminals/{pid}?ticket={ticket}')
 
 # Send command
 ws.send_binary(b'ls -la\r\n')
