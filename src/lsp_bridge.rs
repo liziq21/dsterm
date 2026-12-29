@@ -442,11 +442,16 @@ async fn lsp_pump(
     // A frame removed from the queue but not accepted by the WebSocket is
     // retained separately and replayed before later queued frames.
     let pending = session.pending_output.lock().await.take();
+    let mut pending_send_failed = false;
     if let Some(frame) = pending {
         let frame_bytes = frame.len();
         if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
             *session.pending_output.lock().await = Some(frame);
-            tracing::warn!(session_id = %id, "retaining an unsent LSP frame for the next WebSocket connection");
+            pending_send_failed = true;
+            tracing::warn!(
+                session_id = %id,
+                "retaining an unsent LSP frame for the next WebSocket connection"
+            );
         } else {
             session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
             frames_forwarded += 1;
@@ -454,6 +459,7 @@ async fn lsp_pump(
         }
     }
 
+    if !pending_send_failed {
     loop {
         tokio::select! {
             incoming = ws_recv.next() => match incoming {
@@ -488,7 +494,10 @@ async fn lsp_pump(
                     let frame_bytes = frame.len();
                     if ws_send.send(Message::Text(frame.clone().into())).await.is_err() {
                         *session.pending_output.lock().await = Some(frame);
-                        tracing::warn!(session_id = %id, "retaining an unsent LSP frame for the next WebSocket connection");
+                        tracing::warn!(
+                            session_id = %id,
+                            "retaining an unsent LSP frame for the next WebSocket connection"
+                        );
                         break;
                     }
                     session.queued_output_bytes.fetch_sub(frame_bytes, Ordering::AcqRel);
@@ -501,6 +510,7 @@ async fn lsp_pump(
                 }
             }
         }
+    }
     }
     if process_ended {
         let removed = {
