@@ -839,4 +839,3 @@ mod api_error_tests {
         assert!(body.get("id").is_none());
     }
 }
-
