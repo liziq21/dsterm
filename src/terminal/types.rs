@@ -27,6 +27,16 @@ pub struct CommandResponse {
 #[derive(Debug, Serialize)]
 pub struct ErrorResponse {
     pub error: String,
+    pub code: String,
+}
+
+impl ErrorResponse {
+    pub fn new(code: &'static str, error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            code: code.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
