@@ -72,8 +72,14 @@ Each WebSocket protocol must define:
 - `POST /lsp/start`, `POST /lsp/reconnect`, and `POST /lsp/kill` return
   stable route-specific `code` values while preserving the string-valued
   `error` field.
+- DAP, MCP, Extension Host, and Agent process-start routes return
+  `session_conflict` or `process_spawn_failed` while preserving the legacy
+  `id` and string-valued `error` fields.
 - `/fs/*` routes use the generic stable code derived from their HTTP status
   while preserving the string-valued `error` field.
+- Interactive terminal JSON error responses include stable codes such as
+  `invalid_request`, `pty_open_failed`, `resize_failed`, and `not_found`.
+  Existing HTTP 200 error-body behaviour is intentionally preserved.
 
 Other routes retain their existing response shapes until migrated and tested.
 
