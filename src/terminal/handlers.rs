@@ -501,7 +501,11 @@ pub async fn create_terminal(
             let success = status.success();
             let code = status.exit_code();
             *exit_status.lock().unwrap() = Some(success);
+            // notify_waiters wakes current listeners; notify_one also stores
+            // a permit for a WebSocket that passed its initial exit-status
+            // check but has not registered its select branch yet.
             exit_notify.notify_waiters();
+            exit_notify.notify_one();
             tracing::info!(
                 "[{}] child waiter exited for PID {} (success={}, exit_code={})",
                 trace_ts(),
