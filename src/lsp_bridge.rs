@@ -240,7 +240,17 @@ async fn start_handler(
         }
         sessions.insert(req.id.clone(), session.clone());
     }
+    tracing::info!(
+        session_id = %req.id,
+        pid = process.pid,
+        reconnect_grace_secs = RECONNECT_GRACE.as_secs(),
+        output_queue_capacity = OUTPUT_QUEUE_CAPACITY,
+        output_queue_byte_limit = MAX_LSP_QUEUE_BYTES,
+        "LSP process session started"
+    );
     spawn_stdout_reader(stdout, sender, session.clone(), req.id.clone(), registry.clone());
+    // Also reap sessions whose first WebSocket connection never arrives.
+    schedule_idle_cleanup(req.id.clone(), registry.clone(), session, 0);
     (StatusCode::OK, Json(session_response(&req.id)))
 }
 
