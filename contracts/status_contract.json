@@ -15,6 +15,28 @@
   "contains": {
     "capabilities": ["terminal"]
   },
+  "capability_catalog": {
+    "always": [
+      "terminal",
+      "silent-exec",
+      "execute-command",
+      "lsp",
+      "dap",
+      "mcp",
+      "extension-host",
+      "agents",
+      "ai",
+      "assets",
+      "fs",
+      "sysmon",
+      "ports",
+      "proxy",
+      "web"
+    ],
+    "feature_gated": {
+      "zim": "zim"
+    }
+  },
   "protocol_version": "1",
   "min_client_protocol": "1"
 }
