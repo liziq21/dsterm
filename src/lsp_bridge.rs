@@ -505,13 +505,20 @@ async fn websocket_handler(
                 handshake_timeout_secs = WEBSOCKET_HANDSHAKE_TIMEOUT.as_secs(),
                 "LSP WebSocket handshake did not complete; terminating reserved session"
             );
+            timeout_session.connected.store(false, Ordering::Release);
+            timeout_session.epoch.fetch_add(1, Ordering::AcqRel);
             remove_and_kill(&timeout_registry, &timeout_id, &timeout_session).await;
         }
     });
 
     ws.on_upgrade(move |socket| {
-        // Invalidate the short handshake reservation timer now that the
-        // upgraded socket has entered the LSP pump.
+        // A delayed upgrade must not revive a session already reaped by the
+        // handshake timeout. The atomic epoch check races safely with the
+        // timeout task's invalidation above.
+        if session.epoch.load(Ordering::Acquire) != claim_epoch {
+            tracing::warn!(session_id = %id, "ignoring a WebSocket upgrade after its session reservation expired");
+            return;
+        }
         session.epoch.fetch_add(1, Ordering::AcqRel);
         lsp_pump(socket, id, registry, session, receiver)
     })
