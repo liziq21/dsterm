@@ -78,20 +78,25 @@ impl LspFrameDecoder {
                 if let Some((name, value)) = line.split_once(':') {
                     if name.trim().eq_ignore_ascii_case("content-length") {
                         if content_length.is_some() {
-                            return Err("LSP frame contains duplicate Content-Length headers".to_string());
+                            return Err(
+                                "LSP frame contains duplicate Content-Length headers".to_string()
+                            );
                         }
                         let parsed = value
                             .trim()
                             .parse::<usize>()
                             .map_err(|_| "LSP Content-Length is invalid".to_string())?;
                         if parsed == 0 || parsed > MAX_LSP_FRAME_BYTES {
-                            return Err(format!("LSP Content-Length {parsed} is outside the allowed range"));
+                            return Err(format!(
+                                "LSP Content-Length {parsed} is outside the allowed range"
+                            ));
                         }
                         content_length = Some(parsed);
                     }
                 }
             }
-            let length = content_length.ok_or_else(|| "LSP frame is missing Content-Length".to_string())?;
+            let length = content_length
+                .ok_or_else(|| "LSP frame is missing Content-Length".to_string())?;
             self.buffer.advance(header_end + 4);
             self.expected_length = Some(length);
         }
