@@ -260,6 +260,16 @@ pub async fn kill_one(registry: &ProcessRegistry, id: &str, timeout_secs: u64) -
     }
 }
 
+fn bridge_error(
+    code: &'static str,
+    message: impl Into<String>,
+    id: &str,
+) -> Json<serde_json::Value> {
+    let mut body = crate::api_error::body(code, message);
+    body["id"] = serde_json::Value::String(id.to_string());
+    Json(body)
+}
+
 // ------------------------------------------------------------
 // Axum handlers (generic over bridge prefix)
 // ------------------------------------------------------------
@@ -274,7 +284,7 @@ async fn start_handler(
         if registry.contains_key(&req.id) {
             return (
                 StatusCode::CONFLICT,
-                Json(serde_json::json!({"error": "session exists", "id": req.id})),
+                bridge_error("session_conflict", "session exists", &req.id),
             );
         }
     }
@@ -296,7 +306,7 @@ async fn start_handler(
         Err((code, msg)) => {
             return (
                 StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-                Json(serde_json::json!({"error": msg, "id": req.id})),
+                bridge_error("process_spawn_failed", msg, &req.id),
             );
         }
     };
@@ -312,9 +322,7 @@ async fn start_handler(
             kill_session(&session, kill_timeout).await;
             return (
                 StatusCode::CONFLICT,
-                Json(serde_json::json!({
-                    "error": "session exists", "id": req.id
-                })),
+                bridge_error("session_conflict", "session exists", &req.id),
             );
         }
         registry.insert(req.id.clone(), session);
