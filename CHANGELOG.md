@@ -1,3 +1,9 @@
+# Changelog
+
+## 1.13.8
+
+- Emit the shell-integration command-exit marker from fish_prompt so clients receive an initial prompt-ready event before the user runs the first command. This makes automatic command submission reliable for newly created PTY sessions.
+
 ## 1.13.2 (Fork maintenance)
 
 - Add short-lived, single-use, session-bound LSP WebSocket tickets for browser-based IDE clients that cannot set custom upgrade headers.
