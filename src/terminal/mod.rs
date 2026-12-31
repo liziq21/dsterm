@@ -522,6 +522,7 @@ pub async fn start_server(
     let mut app = Router::new()
         .merge(terminal_router)
         .merge(lsp_bridge::lsp_routes().with_state(lsp_registry.clone()))
+        .merge(crate::managed_process::routes())
         .merge(dap_bridge::dap_routes().with_state(dap_registry.clone()))
         .merge(
             extension_host_bridge::extension_host_routes()
