@@ -135,7 +135,7 @@ Full documentation lives in `[docs/api/](docs/api/)`:
 | `[CLI.md](docs/api/CLI.md)` | CLI flags and health endpoints |
 | `[TERMINAL.md](docs/api/TERMINAL.md)` | Interactive PTY API |
 | `[EXECUTE_COMMAND.md](docs/api/EXECUTE_COMMAND.md)` | `POST /execute-command` |
-| `[SILENT_EXECUTION.md](docs/api/SILENT_EXECUTION.md)` | Silent exec + streaming |
+| `[SILENT_EXECUTION.md](docs/api/SILENT_EXECUTION.md)` | Silent exec + streaming |\n| `[MANAGED_PROCESS.md](docs/api/MANAGED_PROCESS.md)` | Shell-free long-running process lifecycle API |
 | `[BRIDGES.md](docs/api/BRIDGES.md)` | LSP / DAP / MCP / Extension Host bridges |
 | `[AST.md](docs/api/AST.md)` | AST scope endpoint |
 
