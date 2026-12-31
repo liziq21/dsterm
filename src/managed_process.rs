@@ -233,7 +233,6 @@ async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum
     // already has an exit status.
     #[cfg(unix)]
     unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
-    let _ = session.child.lock().await.start_kill();
     (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":true,"state":"stopping"}))).into_response()
 }
 
@@ -283,15 +282,14 @@ pub async fn shutdown_all() {
         #[cfg(windows)]
         { let _ = session.child.lock().await.start_kill(); }
     }
-    for session in sessions {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-        while session.exit.lock().await.is_none() && tokio::time::Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        // Sweep descendants even if the process-group leader exited early.
+    // One shared grace period avoids shutdown latency growing linearly with
+    // the number of managed processes.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    for session in &sessions {
         #[cfg(unix)]
         unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
-        let _ = session.child.lock().await.start_kill();
+        #[cfg(windows)]
+        { let _ = session.child.lock().await.start_kill(); }
     }
 }
 
