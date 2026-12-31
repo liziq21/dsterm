@@ -211,7 +211,7 @@ async fn kill(State(state): State<ProcessState>, Json(req): Json<KillRequest>) -
         return error(StatusCode::NOT_FOUND, "process_not_found", "process not found");
     };
     if session.exit.lock().await.is_some() {
-        return (StatusCode::OK, Json(serde_json::json!({"id":req.id,"terminated":false,"state":"exited"}))).into_response();
+        return (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":false,"state":"exited"}))).into_response();
     }
     #[cfg(unix)]
     unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
@@ -228,7 +228,7 @@ async fn kill(State(state): State<ProcessState>, Json(req): Json<KillRequest>) -
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    (StatusCode::OK, Json(serde_json::json!({"id":req.id,"terminated":true,"state":"stopping"}))).into_response()
+    (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":true,"state":"stopping"}))).into_response()
 }
 
 async fn stream(ws: WebSocketUpgrade, State(state): State<ProcessState>, Path(id): Path<String>, Query(query): Query<StreamQuery>) -> axum::response::Response {
@@ -272,6 +272,6 @@ pub fn routes() -> Router {
         .route("/process/start", post(start))
         .route("/process/{id}", get(status))
         .route("/process/{id}/stream", get(stream))
-        .route("/process/kill", post(kill))
+        .route("/process/{id}/kill", post(kill))
         .with_state(state)
 }
