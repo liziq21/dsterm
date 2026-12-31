@@ -11,7 +11,7 @@ use axum::{
 };
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
+use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, Mutex as StdMutex, OnceLock}, time::{Duration, Instant}};
 use tokio::{io::AsyncReadExt, process::Command, sync::{broadcast, Mutex, RwLock}};
 
 const OUTPUT_CAPACITY: usize = 512;
@@ -57,10 +57,10 @@ struct StreamTicket {
     expires_at: Instant,
 }
 
-static STREAM_TICKETS: OnceLock<Mutex<HashMap<String, StreamTicket>>> = OnceLock::new();
+static STREAM_TICKETS: OnceLock<StdMutex<HashMap<String, StreamTicket>>> = OnceLock::new();
 
-fn stream_tickets() -> &'static Mutex<HashMap<String, StreamTicket>> {
-    STREAM_TICKETS.get_or_init(|| Mutex::new(HashMap::new()))
+fn stream_tickets() -> &'static StdMutex<HashMap<String, StreamTicket>> {
+    STREAM_TICKETS.get_or_init(|| StdMutex::new(HashMap::new()))
 }
 
 /// Mint a short-lived, single-use ticket for a browser process-output stream.
@@ -364,4 +364,24 @@ pub fn routes() -> Router {
         .route("/process/{id}/ticket", post(create_stream_ticket))
         .route("/process/{id}/kill", post(kill))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod stream_ticket_tests {
+    use super::*;
+
+    #[test]
+    fn ticket_is_process_bound_and_single_use() {
+        let id = format!("process-{}", uuid::Uuid::new_v4());
+        let other = format!("other-{}", uuid::Uuid::new_v4());
+        let ticket = issue_stream_ticket(&id);
+        assert!(!consume_stream_ticket(&other, &ticket));
+        assert!(consume_stream_ticket(&id, &ticket));
+        assert!(!consume_stream_ticket(&id, &ticket));
+    }
+
+    #[test]
+    fn unknown_ticket_is_rejected() {
+        assert!(!consume_stream_ticket("process", "not-a-ticket"));
+    }
 }
