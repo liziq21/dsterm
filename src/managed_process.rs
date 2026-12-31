@@ -215,9 +215,6 @@ async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum
     let Some(session) = state.registry.read().await.get(&id).cloned() else {
         return error(StatusCode::NOT_FOUND, "process_not_found", "process not found");
     };
-    if session.exit.lock().await.is_some() {
-        return (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":false,"state":"exited"}))).into_response();
-    }
     #[cfg(unix)]
     unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
     #[cfg(windows)]
