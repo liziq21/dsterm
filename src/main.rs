@@ -13,6 +13,7 @@ mod lsp_ticket;
 mod mcp_bridge;
 mod ports;
 mod process_bridge;
+mod managed_process;
 mod proto_frame;
 mod protocol;
 mod providers;
