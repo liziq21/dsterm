@@ -11,7 +11,7 @@ use axum::{
 };
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::Arc, time::Duration};
+use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, OnceLock}, time::Duration};
 use tokio::{io::AsyncReadExt, process::{Child, Command}, sync::{broadcast, Mutex, RwLock}};
 
 const OUTPUT_CAPACITY: usize = 512;
@@ -49,7 +49,7 @@ struct ProcessSession {
     next_seq: Mutex<u64>,
 }
 
-type Registry = Arc<RwLock<HashMap<String, Arc<ProcessSession>>>>;
+type Registry = Arc<RwLock<HashMap<String, Arc<ProcessSession>>>>;\nstatic REGISTRY: OnceLock<Registry> = OnceLock::new();\n\nfn registry() -> Registry { REGISTRY.get_or_init(|| Arc::new(RwLock::new(HashMap::new()))).clone() }
 
 #[derive(Clone)]
 struct ProcessState { registry: Registry }
@@ -248,7 +248,7 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
     loop {
         tokio::select! {
             event = rx.recv() => match event {
-                Ok(event) => if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; },
+                Ok(event) => { if event.seq <= last_sent { continue; } last_sent = event.seq; if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; } },
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     let replay = session.history.lock().await.iter().cloned().collect::<Vec<_>>();
                     for event in replay {
