@@ -64,9 +64,6 @@ struct StartRequest {
     env: Option<HashMap<String, String>>,
 }
 
-#[derive(Deserialize)]
-struct KillRequest { id: String }
-
 #[derive(Deserialize, Default)]
 struct StreamQuery { after: Option<u64> }
 
@@ -206,8 +203,7 @@ async fn status(State(state): State<ProcessState>, Path(id): Path<String>) -> ax
     })).into_response()
 }
 
-async fn kill(State(state): State<ProcessState>, Json(req): Json<KillRequest>) -> axum::response::Response {
-    let Some(session) = state.registry.read().await.get(&req.id).cloned() else {
+async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum::response::Response {\n    let Some(session) = state.registry.read().await.get(&id).cloned() else {
         return error(StatusCode::NOT_FOUND, "process_not_found", "process not found");
     };
     if session.exit.lock().await.is_some() {
@@ -250,7 +246,7 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
             event = rx.recv() => match event {
                 Ok(event) => { if event.seq <= last_sent { continue; } last_sent = event.seq; if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; } },
                 Err(broadcast::error::RecvError::Lagged(_)) => {
-                    let replay = session.history.lock().await.iter().cloned().collect::<Vec<_>>();
+                    let replay = session.history.lock().await.iter().filter(|event| event.seq > last_sent).cloned().collect::<Vec<_>>();
                     for event in replay {
                         if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { return; }
                     }
@@ -267,7 +263,7 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
 }
 
 pub fn routes() -> Router {
-    let state = ProcessState { registry: Arc::new(RwLock::new(HashMap::new())) };
+    let state = ProcessState { registry: registry() };
     Router::new()
         .route("/process/start", post(start))
         .route("/process/{id}", get(status))
