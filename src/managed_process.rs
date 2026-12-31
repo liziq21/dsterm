@@ -175,6 +175,7 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
     if let Some(stderr) = stderr { tokio::spawn(read_pipe(stderr, session.clone(), "stderr")); }
 
     let waiter = session.clone();
+    let registry_for_reap = state.registry.clone();
     tokio::spawn(async move {
         let result = waiter.child.lock().await.wait().await;
         let (exit_code, signal) = match result {
@@ -190,6 +191,11 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
         };
         *waiter.exit.lock().await = Some(info.clone());
         next_event(&waiter, None, None, Some(info), "exit").await;
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        let mut registry = registry_for_reap.write().await;
+        if registry.get(&waiter.id).is_some_and(|current| Arc::ptr_eq(current, &waiter)) {
+            registry.remove(&waiter.id);
+        }
     });
 
     (StatusCode::OK, Json(StartResponse { id: req.id, pid, state: "running" })).into_response()
