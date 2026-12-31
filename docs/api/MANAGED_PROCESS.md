@@ -56,8 +56,20 @@ Exited:
 
 ## Output stream
 
+Mint a short-lived, single-use WebSocket credential through the authenticated HTTP API:
+
 ```http
-GET /process/{id}/stream?after=0
+POST /process/{id}/ticket
+```
+
+```json
+{"id":"widget-preview-1","ticket":"<32 hex characters>","expires_in":30}
+```
+
+Then connect the browser WebSocket with the ticket (never put the long-lived loopback token in a URL):
+
+```http
+GET /process/{id}/stream?ticket=<ticket>&after=0
 Upgrade: websocket
 ```
 

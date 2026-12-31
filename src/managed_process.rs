@@ -11,7 +11,7 @@ use axum::{
 };
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, OnceLock}, time::Duration};
+use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::{io::AsyncReadExt, process::Command, sync::{broadcast, Mutex, RwLock}};
 
 const OUTPUT_CAPACITY: usize = 512;
@@ -49,6 +49,47 @@ struct ProcessSession {
 }
 
 type Registry = Arc<RwLock<HashMap<String, Arc<ProcessSession>>>>;
+
+const STREAM_TICKET_TTL: Duration = Duration::from_secs(30);
+
+struct StreamTicket {
+    id: String,
+    expires_at: Instant,
+}
+
+static STREAM_TICKETS: OnceLock<Mutex<HashMap<String, StreamTicket>>> = OnceLock::new();
+
+fn stream_tickets() -> &'static Mutex<HashMap<String, StreamTicket>> {
+    STREAM_TICKETS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Mint a short-lived, single-use ticket for a browser process-output stream.
+fn issue_stream_ticket(id: &str) -> String {
+    let ticket = uuid::Uuid::new_v4().simple().to_string();
+    let now = Instant::now();
+    let mut tickets = stream_tickets().lock().expect("process stream ticket store poisoned");
+    tickets.retain(|_, record| record.expires_at > now);
+    tickets.insert(ticket.clone(), StreamTicket {
+        id: id.to_owned(),
+        expires_at: now + STREAM_TICKET_TTL,
+    });
+    ticket
+}
+
+/// Consume a ticket only for its matching process stream.
+pub fn consume_stream_ticket(id: &str, ticket: &str) -> bool {
+    let now = Instant::now();
+    let mut tickets = stream_tickets().lock().expect("process stream ticket store poisoned");
+    let Some(record) = tickets.get(ticket) else { return false; };
+    if record.expires_at <= now {
+        tickets.remove(ticket);
+        return false;
+    }
+    if record.id != id { return false; }
+    tickets.remove(ticket);
+    true
+}
+
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
 fn registry() -> Registry { REGISTRY.get_or_init(|| Arc::new(RwLock::new(HashMap::new()))).clone() }
@@ -241,6 +282,18 @@ async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum
     (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":true,"state":"stopping"}))).into_response()
 }
 
+
+async fn create_stream_ticket(State(state): State<ProcessState>, Path(id): Path<String>) -> axum::response::Response {
+    if !state.registry.read().await.contains_key(&id) {
+        return error(StatusCode::NOT_FOUND, "process_not_found", "process not found");
+    }
+    (StatusCode::OK, Json(serde_json::json!({
+        "id": id,
+        "ticket": issue_stream_ticket(&id),
+        "expires_in": STREAM_TICKET_TTL.as_secs(),
+    }))).into_response()
+}
+
 async fn stream(ws: WebSocketUpgrade, State(state): State<ProcessState>, Path(id): Path<String>, Query(query): Query<StreamQuery>) -> axum::response::Response {
     let Some(session) = state.registry.read().await.get(&id).cloned() else {
         return (StatusCode::NOT_FOUND, "process not found").into_response();
@@ -308,6 +361,7 @@ pub fn routes() -> Router {
         .route("/process/start", post(start))
         .route("/process/{id}", get(status))
         .route("/process/{id}/stream", get(stream))
+        .route("/process/{id}/ticket", post(create_stream_ticket))
         .route("/process/{id}/kill", post(kill))
         .with_state(state)
 }

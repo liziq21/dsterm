@@ -13,7 +13,9 @@
     "home": "string"
   },
   "contains": {
-    "capabilities": ["terminal"]
+    "capabilities": [
+      "terminal"
+    ]
   },
   "capability_catalog": {
     "always": [
@@ -31,7 +33,8 @@
       "sysmon",
       "ports",
       "proxy",
-      "web"
+      "web",
+      "managed-process"
     ],
     "feature_gated": {
       "zim": "zim"
