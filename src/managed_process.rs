@@ -280,7 +280,11 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
 }
 
 pub async fn shutdown_all() {
-    let sessions = registry().read().await.values().cloned().collect::<Vec<_>>();
+    let candidates = registry().read().await.values().cloned().collect::<Vec<_>>();
+    let mut sessions = Vec::with_capacity(candidates.len());
+    for session in candidates {
+        if session.exit.lock().await.is_none() { sessions.push(session); }
+    }
     for session in &sessions {
         #[cfg(unix)]
         unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
