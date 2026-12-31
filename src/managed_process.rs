@@ -12,7 +12,7 @@ use axum::{
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, VecDeque}, process::Stdio, sync::{Arc, OnceLock}, time::Duration};
-use tokio::{io::AsyncReadExt, process::{Child, Command}, sync::{broadcast, Mutex, RwLock}};
+use tokio::{io::AsyncReadExt, process::Command, sync::{broadcast, Mutex, RwLock}};
 
 const OUTPUT_CAPACITY: usize = 512;
 const OUTPUT_HISTORY_BYTES: usize = 1024 * 1024;
@@ -288,7 +288,7 @@ pub async fn shutdown_all() {
         #[cfg(unix)]
         unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
         #[cfg(windows)]
-        { let _ = session.child.lock().await.start_kill(); }
+        { let _ = tokio::process::Command::new("taskkill").args(["/PID", &session.pid.to_string(), "/T", "/F"]).status().await; }
     }
 }
 
