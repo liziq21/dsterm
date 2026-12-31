@@ -41,7 +41,6 @@ struct ExitInfo {
 struct ProcessSession {
     id: String,
     pid: u32,
-    child: Mutex<Child>,
     exit: Mutex<Option<ExitInfo>>,
     events: broadcast::Sender<ProcessEvent>,
     history: Mutex<VecDeque<ProcessEvent>>,
@@ -154,7 +153,7 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
     let stderr = child.stderr.take();
     let (events, _) = broadcast::channel(OUTPUT_CAPACITY);
     let session = Arc::new(ProcessSession {
-        id: req.id.clone(), pid, child: Mutex::new(child), exit: Mutex::new(None),
+        id: req.id.clone(), pid, exit: Mutex::new(None),
         events, history: Mutex::new(VecDeque::new()), history_bytes: Mutex::new(0),
         next_seq: Mutex::new(0),
     });
@@ -165,7 +164,7 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
         let mut registry = state.registry.write().await;
         if registry.contains_key(&req.id) {
             #[cfg(unix)] unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
-            let _ = session.child.lock().await.start_kill();
+            let _ = child.start_kill();
             return error(StatusCode::CONFLICT, "process_conflict", "process id already exists");
         }
         registry.insert(req.id.clone(), session.clone());
@@ -177,7 +176,7 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
     let waiter = session.clone();
     let registry_for_reap = state.registry.clone();
     tokio::spawn(async move {
-        let result = waiter.child.lock().await.wait().await;
+        let result = child.wait().await;
         let (exit_code, signal) = match result {
             Ok(status) => {
                 #[cfg(unix)] { use std::os::unix::process::ExitStatusExt; (status.code(), status.signal()) }
@@ -222,7 +221,7 @@ async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum
     #[cfg(unix)]
     unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
     #[cfg(windows)]
-    { let _ = session.child.lock().await.start_kill(); }
+    { let _ = tokio::process::Command::new("taskkill").args(["/PID", &session.pid.to_string(), "/T", "/F"]).status().await; }
 
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
     while session.exit.lock().await.is_none() && tokio::time::Instant::now() < deadline {
@@ -280,7 +279,7 @@ pub async fn shutdown_all() {
         #[cfg(unix)]
         unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
         #[cfg(windows)]
-        { let _ = session.child.lock().await.start_kill(); }
+        { let _ = tokio::process::Command::new("taskkill").args(["/PID", &session.pid.to_string(), "/T"]).status().await; }
     }
     // One shared grace period avoids shutdown latency growing linearly with
     // the number of managed processes.
