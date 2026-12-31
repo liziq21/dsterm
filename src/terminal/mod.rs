@@ -573,7 +573,7 @@ pub async fn start_server(
             let shutdown = async move {
                 shutdown_signal().await;
                 tracing::info!("killing all bridge sessions");
-                let (l, d, m, a, e, p) = tokio::join!(
+                let (l, d, m, a, e, _) = tokio::join!(
                     lsp_bridge::kill_all(&shutdown_lsp, kill_timeout),\n                    crate::managed_process::shutdown_all(),
                     process_bridge::kill_all(&shutdown_dap, kill_timeout),
                     process_bridge::kill_all(&shutdown_mcp, kill_timeout),
@@ -592,7 +592,7 @@ pub async fn start_server(
                     },
                 );
                 tracing::info!(
-                    "bridge cleanup done: lsp={} managed_processes_done={} dap={} mcp={} agent={} ext={}",
+                    "bridge cleanup done: lsp={} dap={} mcp={} agent={} ext={}",
                     l.len(),
                     d.len(),
                     m.len(),
