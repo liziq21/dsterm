@@ -213,9 +213,12 @@ pub async fn require_loopback_token(
                         false
                     }
                 } else if let Some(raw_id) = uri.path().strip_prefix("/process/") {
-                    raw_id.strip_suffix("/stream").and_then(|encoded| {
-                        urlencoding::decode(encoded).ok()
-                    }).is_some_and(|id| crate::managed_process::consume_stream_ticket(&id, &ticket))
+                    raw_id
+                        .strip_suffix("/stream")
+                        .and_then(|encoded| urlencoding::decode(encoded).ok())
+                        .is_some_and(|id| {
+                            crate::managed_process::consume_stream_ticket(&id, &ticket)
+                        })
                 } else {
                     false
                 }
