@@ -17,6 +17,7 @@ or any environment with a shell.
 - **Shell integration** — OSC 633 exit-code tracking for bash, zsh, and fish
 - **Silent execution** — non-interactive command runner with stdout/stderr capture
 - **Streaming execution** — chunked output streamed over WebSocket
+- **Managed processes** — shell-free long-running process execution with PID, process-group termination, separate stdout/stderr, and reconnectable output
 - **LSP bridge** — WebSocket proxy to any Language Server Protocol server
 - **DAP bridge** — WebSocket proxy to any Debug Adapter Protocol server
 - **MCP bridge** — WebSocket proxy to any Model Context Protocol server
