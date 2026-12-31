@@ -49,7 +49,10 @@ struct ProcessSession {
     next_seq: Mutex<u64>,
 }
 
-type Registry = Arc<RwLock<HashMap<String, Arc<ProcessSession>>>>;\nstatic REGISTRY: OnceLock<Registry> = OnceLock::new();\n\nfn registry() -> Registry { REGISTRY.get_or_init(|| Arc::new(RwLock::new(HashMap::new()))).clone() }
+type Registry = Arc<RwLock<HashMap<String, Arc<ProcessSession>>>>;
+static REGISTRY: OnceLock<Registry> = OnceLock::new();
+
+fn registry() -> Registry { REGISTRY.get_or_init(|| Arc::new(RwLock::new(HashMap::new()))).clone() }
 
 #[derive(Clone)]
 struct ProcessState { registry: Registry }
@@ -203,7 +206,8 @@ async fn status(State(state): State<ProcessState>, Path(id): Path<String>) -> ax
     })).into_response()
 }
 
-async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum::response::Response {\n    let Some(session) = state.registry.read().await.get(&id).cloned() else {
+async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum::response::Response {
+    let Some(session) = state.registry.read().await.get(&id).cloned() else {
         return error(StatusCode::NOT_FOUND, "process_not_found", "process not found");
     };
     if session.exit.lock().await.is_some() {
@@ -238,7 +242,9 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
     let (mut sender, mut receiver) = socket.split();
     let mut rx = session.events.subscribe();
     let history = session.history.lock().await.iter().filter(|event| event.seq > after).cloned().collect::<Vec<_>>();
+    let mut last_sent = after;
     for event in history {
+        last_sent = last_sent.max(event.seq);
         if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { return; }
     }
     loop {
@@ -248,6 +254,7 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     let replay = session.history.lock().await.iter().filter(|event| event.seq > last_sent).cloned().collect::<Vec<_>>();
                     for event in replay {
+                        last_sent = last_sent.max(event.seq);
                         if sender.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { return; }
                     }
                 }
@@ -258,6 +265,27 @@ async fn stream_socket(socket: WebSocket, session: Arc<ProcessSession>, after: u
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                 _ => {}
             }
+        }
+    }
+}
+
+pub async fn shutdown_all() {
+    let sessions = registry().read().await.values().cloned().collect::<Vec<_>>();
+    for session in &sessions {
+        #[cfg(unix)]
+        unsafe { libc::kill(-(session.pid as i32), libc::SIGTERM); }
+        #[cfg(windows)]
+        { let _ = session.child.lock().await.start_kill(); }
+    }
+    for session in sessions {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while session.exit.lock().await.is_none() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        if session.exit.lock().await.is_none() {
+            #[cfg(unix)]
+            unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
+            let _ = session.child.lock().await.start_kill();
         }
     }
 }
