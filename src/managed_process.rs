@@ -108,8 +108,8 @@ async fn next_event(session: &ProcessSession, stream: Option<&'static str>, data
     let mut seq = session.next_seq.lock().await;
     *seq += 1;
     let event = ProcessEvent { r#type: kind, id: session.id.clone(), seq: *seq, stream, data, exit };
-    drop(seq);
     publish(session, event).await;
+    drop(seq);
 }
 
 async fn read_pipe<R>(mut reader: R, session: Arc<ProcessSession>, stream: &'static str)
@@ -225,15 +225,15 @@ async fn kill(State(state): State<ProcessState>, Path(id): Path<String>) -> axum
     { let _ = session.child.lock().await.start_kill(); }
 
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    loop {
-        if session.exit.lock().await.is_some() { break; }
-        if tokio::time::Instant::now() >= deadline {
-            #[cfg(unix)] unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
-            let _ = session.child.lock().await.start_kill();
-            break;
-        }
+    while session.exit.lock().await.is_none() && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
+    // The leader can exit while descendants keep the process group alive.
+    // Always sweep the group after its grace period, even when the leader
+    // already has an exit status.
+    #[cfg(unix)]
+    unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
+    let _ = session.child.lock().await.start_kill();
     (StatusCode::OK, Json(serde_json::json!({"id":id,"terminated":true,"state":"stopping"}))).into_response()
 }
 
@@ -288,11 +288,10 @@ pub async fn shutdown_all() {
         while session.exit.lock().await.is_none() && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        if session.exit.lock().await.is_none() {
-            #[cfg(unix)]
-            unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
-            let _ = session.child.lock().await.start_kill();
-        }
+        // Sweep descendants even if the process-group leader exited early.
+        #[cfg(unix)]
+        unsafe { libc::kill(-(session.pid as i32), libc::SIGKILL); }
+        let _ = session.child.lock().await.start_kill();
     }
 }
 
