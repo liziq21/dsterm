@@ -170,13 +170,17 @@ async fn start(State(state): State<ProcessState>, Json(req): Json<StartRequest>)
         registry.insert(req.id.clone(), session.clone());
     }
 
-    if let Some(stdout) = stdout { tokio::spawn(read_pipe(stdout, session.clone(), "stdout")); }
-    if let Some(stderr) = stderr { tokio::spawn(read_pipe(stderr, session.clone(), "stderr")); }
+    let mut readers = Vec::with_capacity(2);
+    if let Some(stdout) = stdout { readers.push(tokio::spawn(read_pipe(stdout, session.clone(), "stdout"))); }
+    if let Some(stderr) = stderr { readers.push(tokio::spawn(read_pipe(stderr, session.clone(), "stderr"))); }
 
     let waiter = session.clone();
     let registry_for_reap = state.registry.clone();
     tokio::spawn(async move {
         let result = child.wait().await;
+        // Drain both pipes before publishing exit so clients never observe an
+        // exit event ahead of output already written by the child.
+        for reader in readers { let _ = reader.await; }
         let (exit_code, signal) = match result {
             Ok(status) => {
                 #[cfg(unix)] { use std::os::unix::process::ExitStatusExt; (status.code(), status.signal()) }
