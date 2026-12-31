@@ -577,7 +577,7 @@ pub async fn start_server(
             let shutdown = async move {
                 shutdown_signal().await;
                 tracing::info!("killing all bridge sessions");
-                let (l, d, m, a, e, _) = tokio::join!(
+                let (l, _, d, m, a, e) = tokio::join!(
                     lsp_bridge::kill_all(&shutdown_lsp, kill_timeout),
                     crate::managed_process::shutdown_all(),
                     process_bridge::kill_all(&shutdown_dap, kill_timeout),
